@@ -82,6 +82,8 @@ The failure is not asking you to regenerate a file. It is the prompt to decide, 
 6. Entries written in `CHANGELOG.md`, `README.md`, `ROADMAP.md` and [What's New](Whats-New)
 7. Update all affected guides, API and iOS handover, roadmap status, screenshots and GitHub Pages. Keep only the three newest releases on the README and Pages front pages. Preserve the complete changelog and in-app notes. Check wiki links.
 8. Publish the `wiki/*.md` files to the separate GitHub wiki repository and compare the published pages with the source. Updating the main repository alone does not publish the wiki.
+9. Publish the static marketing files to the existing Cloudflare Worker for [ip-manager.app](https://ip-manager.app/). Include the homepage, privacy page, favicon and screenshots. Keep the Worker settings and previous version available for rollback. GitHub Pages is a separate mirror.
+10. Verify the release tag, live version, latest three releases, privacy link and screenshot on both sites. Check that the public roadmap and wiki match this release.
 
 ---
 

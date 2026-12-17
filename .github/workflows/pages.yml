@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'marketing/**'
+      - '.github/workflows/pages.yml'
   workflow_dispatch:
 
 permissions:
@@ -33,7 +34,14 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: marketing
+          name: github-pages-${{ github.run_attempt }}
+
+      # The artifact API can briefly return an empty list immediately after an upload.
+      - name: Allow time for artifact indexing
+        run: sleep 10
 
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}

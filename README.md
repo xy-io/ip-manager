@@ -2,7 +2,7 @@
 
 A clean, fast web app for managing your home network's IP addresses — built to replace the Excel spreadsheet you've been using for years.
 
-[![Website](https://img.shields.io/badge/website-xy--io.github.io%2Fip--manager-10b981?style=flat-square&logo=githubpages)](https://xy-io.github.io/ip-manager/)
+[![Website](https://img.shields.io/badge/website-ip--manager.app-10b981?style=flat-square&logo=cloudflare)](https://ip-manager.app/)
 ![React](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react)
 ![Vite](https://img.shields.io/badge/Vite-6-646CFF?style=flat-square&logo=vite)
 ![Tailwind](https://img.shields.io/badge/Tailwind-3-38BDF8?style=flat-square&logo=tailwindcss)
