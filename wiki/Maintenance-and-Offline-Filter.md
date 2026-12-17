@@ -4,7 +4,7 @@
 
 From **v2.17.0**, the **Offline** button in the filter bar shows a live count. Click it to narrow the list to non-responding devices. It combines with the type, location, tag and search filters.
 
-Free and Reserved placeholders are excluded. A device with no ping result yet is unknown, not offline. From v2.18.0, maintenance entries are excluded too. When no devices match, the view says **Everything is responding**.
+Free and Reserved placeholders are excluded. A device with no ping result yet is unknown, not offline. From v2.18.0, maintenance entries are excluded too. An empty offline count displays **No offline devices**. If another filter hides offline entries, the view displays **No results found**.
 
 ## Mark planned downtime
 

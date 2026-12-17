@@ -62,12 +62,13 @@ function HelpModal({ onClose }) {
         <P>Each IP address gets a <strong>card</strong> (or a table row) showing the asset name, hostname, device type, service/app, physical location, tags, and notes. Free IPs in your static range are shown as green "Available" cards so you can claim them instantly.</P>
 
         <H3>Views</H3>
+        <P><strong>Inventory</strong> shows the addresses you manage. Choose <strong>All devices</strong> to include the latest ARP scan and available Pi-hole DHCP leases. Review the source labels and scan time, then select <strong>Add to inventory</strong> to save a discovered device.</P>
         <P><strong>Cards</strong> — visual grid, ideal for browsing. Click a card to expand its details and history. Press <Kbd>c</Kbd> to switch.</P>
         <P><strong>Table</strong> — dense, sortable list. Click any column header to sort. Press <Kbd>t</Kbd> to switch.</P>
 
         <H3>The header bar</H3>
         <div className="text-sm text-slate-600 space-y-1.5">
-          <Row label="SQLite badge">Server mode — data saved to the server database and shared across all users/browsers.</Row>
+          <Row label="Synced">Server mode — data saved to the server database and shared across all users/browsers.</Row>
           <Row label="Local badge">Browser-only mode — no server detected; data saved to this browser's localStorage.</Row>
           <Row label="Proxmox">Discover and import VMs & LXC containers from a Proxmox host.</Row>
           <Row label="ARP Scan">Sweep your subnet for active devices and import untracked ones.</Row>
@@ -143,16 +144,16 @@ function HelpModal({ onClose }) {
         <P>Open the edit form for an assigned entry and click <strong>Release IP</strong> (shown at the bottom). The entry reverts to a free card. All its data is cleared.</P>
 
         <H3>Bulk operations</H3>
-        <P>Hover any card to reveal a checkbox in the top-left corner. Click it (or click multiple cards while holding nothing — just click the checkbox) to select entries. A bulk action bar appears at the bottom of the screen with options to:</P>
+        <P>Hover any card to reveal a checkbox in the top-left corner. Click it (or click multiple cards while holding nothing — just click the checkbox) to select entries. A bulk action bar appears above the filters with options to:</P>
         <ul className="list-disc list-inside text-sm text-slate-600 space-y-1 mb-3 ml-2">
-          <li>Edit type, location, or tags across all selected entries at once</li>
-          <li>Delete all selected entries</li>
+          <li>Edit type or location, or choose Add tags or Remove tags for the selection</li>
+          <li>Release selected entries after confirmation</li>
           <li>Clear the selection</li>
         </ul>
 
         <H3>Searching & filtering</H3>
-        <P>The search bar at the top filters by any field — name, hostname, IP, service, location, tag, or notes. Press <Kbd>/</Kbd> from anywhere to jump to it. Press <Kbd>Esc</Kbd> to clear.</P>
-        <P>Use the <strong>Filter</strong> button next to the search bar to narrow by type, location, or tag.</P>
+        <P>Search by name, hostname, IP, MAC, service, location or tag. In All devices you can also search by source. Press <Kbd>/</Kbd> from anywhere to jump to it. Press <Kbd>Esc</Kbd> to clear.</P>
+        <P>Select a dashboard count to filter managed devices by status. Select it again to clear it. The browser remembers your filters and Cards or Table preference.</P>
 
         <H3>Copy an IP</H3>
         <P>In Table view, click any IP address to copy it to the clipboard instantly. In Card view, expand the card and use the <strong>Copy IP</strong> button.</P>

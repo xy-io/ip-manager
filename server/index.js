@@ -757,7 +757,22 @@ app.get('/api/watch/status', (req, res) => {
 });
 
 // GET /api/watch/devices — the ledger, matched against the inventory
-app.get('/api/watch/devices', (req, res) => {
+app.get('/api/watch/devices', async (req, res, next) => {
+  if (!req.apiKey && req.query.overview === '1') {
+    try {
+      const result = await getPiholeLeases();
+      return res.json({
+        enabled: !result.skipped,
+        leases: result.leases,
+        leaseError: !!result.error,
+        arp: discoveryState.lastResults,
+        scannedAt: discoveryState.lastRun,
+        warning: discoveryState.lastError || discoveryState.warnings?.join(' '),
+      });
+    } catch (error) {
+      return next(error);
+    }
+  }
   const config = getWatchConfig();
   if (!config.enabled) {
     return res.json({ enabled: false, devices: [], summary: watch.summarise([], []) });

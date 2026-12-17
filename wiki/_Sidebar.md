@@ -13,6 +13,7 @@
 ---
 
 **Features**
+- [All devices](All-Devices)
 - [Importing Devices](Importing-Devices)
 - [Service Health Checks](Service-Health-Checks)
 - [Domain Tracker](Domain-Tracker)

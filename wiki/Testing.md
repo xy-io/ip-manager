@@ -6,7 +6,7 @@ Two complementary suites: **unit tests** catch broken logic, **smoke tests** cat
 
 ## Unit tests
 
-From **v2.7.0**, `npm test` runs 289 unit tests over the parts of the server that have historically broken. Node's built-in test runner is used, so there is no framework and no extra dependency.
+In **v2.19.0**, `npm test` runs 292 tests over server logic and shared client behavior. Node's built-in test runner is used, so there is no framework and no extra dependency.
 
 ```bash
 cd /opt/ip-manager
@@ -17,6 +17,8 @@ They need no running server and no database — an overridable `DB_PATH` points 
 
 | Module | What is checked |
 |---|---|
+| `devices.test.js` | Source merging, conflicting MACs, lease expiry and subnet isolation |
+| `inventory.test.js` | Stale writes, independent edits, conflicts and atomic validation |
 | `lib/net.js` | Subnet validation (the shell-injection guard), interface names, IP sorting across all four octets, the ping status vocabulary, derived `label` and `serviceUrl` |
 | `lib/redact.js` | That support bundles cannot leak passwords, hashes, API keys or tokens, and that ordinary log lines are untouched |
 | `lib/credentials.js` | Every path through credential loading and the bcrypt migration — the module that has caused two lockout incidents |
@@ -113,6 +115,8 @@ node scripts/smoke-test.cjs --build && ip-manager-update
 **4. Home Assistant API** — missing and incorrect API keys are rejected, all three endpoints return the documented shape, device counts add up, and the reported statuses are real rather than all-unknown.
 
 **4b. API keys and entry endpoints** — keys can be created with a label and scope; a read-only key is refused on writes; a key cannot be used in a query string for writes, cannot manage other keys, and cannot download a support bundle; entries can be created, fetched, patched and deleted individually; conflicting updates are rejected. Temporary keys and entries are cleaned up.
+
+**4d. iOS compatibility** — cookie-free API-key requests, including a check that the web overview query preserves the native Network Watch response.
 
 **5. Security regressions** — every route that should require a session actually does, and the support bundle contains no credentials.
 

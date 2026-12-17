@@ -4,6 +4,12 @@ For the full release history see the [CHANGELOG](https://github.com/xy-io/ip-man
 
 ---
 
+## v2.19.0 — All devices and dashboard filters
+
+Switch from Inventory to All devices to see managed entries alongside recent discovery results and configured DHCP leases. Filter the dashboard by status, add or remove tags in bulk and see when entries changed.
+
+---
+
 ## v2.18.1 — Safer saves across web and iOS
 
 The browser checks for updates every ten seconds while idle. It merges separate edits and asks you to choose when the same field changes. Failed saves stay visible with a retry action. Bulk releases are scoped to the selected network and require confirmation.

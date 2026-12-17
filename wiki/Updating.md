@@ -33,11 +33,11 @@ ip-manager-update
 
 This command is installed globally by the install script. It will:
 
-1. Pull the latest code from GitHub
-2. Run any database migrations
-3. Install updated dependencies (`npm install`)
-4. Rebuild the frontend (`npm run build`)
-5. Restart the `ip-manager-api` service
+1. Preserve the current build, dependencies and lockfiles.
+2. Fast-forward the checkout from GitHub.
+3. Install dependencies and rebuild the frontend.
+4. Restart the service and check the local authentication status endpoint.
+5. If installation, build or restart fails, attempt to restore the previous release and verify it responds.
 
 The update takes 1–3 minutes depending on connection speed.
 
@@ -87,7 +87,7 @@ journalctl -u ip-manager-api | grep -A5 "initial credentials"
 
 ## If an update fails
 
-The update script saves a rollback point before it starts. If dependency installation or the build fails, it automatically reverts to the previous version, rebuilds it, and restarts the service — so a failed update leaves you on the last working version rather than a broken one.
+The updater saves the previous build and dependencies before pulling. If an install, build or restart fails, it attempts recovery and checks that the service responds. If recovery fails, the error identifies the directory containing the saved files.
 
 To see what happened:
 

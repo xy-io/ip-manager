@@ -33,7 +33,7 @@ Grant the narrowest scope that works. Home Assistant only ever reads, so a read-
 ```json
 {
   "apiVersion": "1.2",
-  "serverVersion": "2.18.0",
+  "serverVersion": "2.19.0",
   "capabilities": {
     "inventory": true, "networks": true, "ping": true, "serviceHealth": true,
     "domains": true, "domainWrite": true, "arpScan": true, "arpPresence": true,
@@ -146,7 +146,7 @@ Available from **v2.18.0**; check `capabilities.maintenanceMode`.
 | `POST` | `/api/ips` | write | Create an entry |
 | `PATCH` | `/api/ips/:ip` | write | Update the supplied fields of one entry |
 | `DELETE` | `/api/ips/:ip` | write | Delete one entry |
-| `PUT` | `/api/ips` | write | Replace the **entire** dataset — used by the web UI; external clients should not use this |
+| `PUT` | `/api/ips` | write | Replace the **entire** dataset — legacy replacement path. Prefer per-entry PATCH for edits |
 
 ### Networks and configuration
 
@@ -304,3 +304,9 @@ It creates a temporary key and a temporary entry at `203.0.113.253`, then remove
 ## v2.18.1 — Safer saves across web and iOS
 
 The web session uses GET and PUT /api/ips?sync=1 with a revision, data and networks. A stale revision returns 409 with the latest snapshot. API-key clients continue using API 1.2. Send expectedLastModified on PATCH when available and handle 409 by reloading before merging. Browser edits now advance lastModified.
+
+## v2.19.0 — All devices and dashboard filters
+
+A signed-in web session can request `GET /api/watch/devices?overview=1`. The response contains `enabled` (Pi-hole lookup), `leases`, `leaseError`, `arp`, `scannedAt` and an optional `warning`. This reads the latest discovery results without starting a scan. See [All devices](All-Devices).
+
+API keys always receive the standard Network Watch ledger response, including when the query parameter is present. API version 1.2 and the capability flags are unchanged.

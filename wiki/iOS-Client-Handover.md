@@ -1,6 +1,6 @@
 # iOS client handover
 
-Everything the server gained between **v2.3.0** (the last release shaped specifically for a native client) and **v2.15.1**, written for whoever is building the iOS app.
+Everything the server gained between **v2.3.0** (the last release shaped specifically for a native client) and **v2.19.0**, written for whoever is building the iOS app.
 
 The native app is developed separately and is not planned here. This page exists so that work does not have to reverse-engineer the server.
 
@@ -15,7 +15,7 @@ GET /api/capabilities
 ```json
 {
   "apiVersion": "1.2",
-  "serverVersion": "2.15.1",
+  "serverVersion": "2.19.0",
   "capabilities": {
     "inventory": true, "networks": true, "ping": true, "serviceHealth": true,
     "domains": true, "domainWrite": true, "arpScan": true, "arpPresence": true,
@@ -23,7 +23,7 @@ GET /api/capabilities
     "notifications": true, "activityLog": true,
     "deviceHistory": true, "topology": true, "mdns": true,
     "networkWatch": true, "piholeDhcp": true, "whatsNew": true,
-    "pushNotifications": false
+    "maintenanceMode": true, "pushNotifications": false
   }
 }
 ```
@@ -252,7 +252,7 @@ matches = assetName !== 'Free' && assetName !== 'Reserved' && state === wanted
 
 And **absent is `unknown`, not `offline`**. Before the server's first ping cycle completes, nothing has a result. Reporting all of it as down is both alarming and wrong.
 
-The web client shipped this in v2.17.0 with a live offline count, and the empty state reads "Everything is responding" rather than "No results found" — the same screen, opposite meaning, and worth copying.
+The web client shows “No offline devices” when the count is zero and “No results found” when other filters hide matching devices.
 
 ### Maintenance changes this filter (v2.18.0)
 
@@ -306,3 +306,7 @@ See [API](API) for the complete endpoint reference.
 ## v2.18.1 — Safer saves across web and iOS
 
 The web session uses GET and PUT /api/ips?sync=1 with a revision, data and networks. A stale revision returns 409 with the latest snapshot. API-key clients continue using API 1.2. Send expectedLastModified on PATCH when available and handle 409 by reloading before merging. Browser edits now advance lastModified.
+
+## v2.19.0 — All devices and dashboard filters
+
+No native update is required for API 1.2. Continue calling `GET /api/watch/devices` for the ledger. The web dashboard combines inventory, ARP and DHCP through a browser-session query. API keys receive the original ledger shape even with `?overview=1`. The browser remembers its own filters. Device status still comes from ping and the maintenance flag. A DHCP lease alone does not establish reachability.

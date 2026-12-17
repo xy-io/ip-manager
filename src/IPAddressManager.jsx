@@ -1,3 +1,5 @@
+import DeviceList from './DeviceList';
+import { deviceRows } from './shared/devices';
 import { requestSnapshot, useInventory } from './shared/useInventory';
 import React, { useState, useMemo, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { Search, Server, Monitor, Wifi, HardDrive, Camera, Shield, Globe, Filter, X, MapPin, Cpu, Box, CircleDot, ChevronDown, ChevronUp, Copy, Check, Zap, Download, Edit3, Plus, Trash2, Save, AlertCircle, Settings, Upload, FileText, AlertTriangle, CheckCircle, ChevronRight, Tag, ArrowUpDown, ArrowUp, ArrowDown, HelpCircle, LogOut, Moon, Sun, MoreHorizontal, Terminal, RotateCw, Wrench } from 'lucide-react';
@@ -4414,6 +4416,7 @@ function BulkEditModal({ count, onApply, onClose, types, locations, allTags }) {
   const modalRef = useModalA11y(typeof onClose === 'function' ? onClose : null);
   const [tagInput, setTagInput] = useState('');
   const [pendingTags, setPendingTags] = useState([]);
+  const [removeTags, setRemoveTags] = useState(false);
   const [setType, setSetType] = useState('');
   const [setLocation, setSetLocation] = useState('');
 
@@ -4437,9 +4440,11 @@ function BulkEditModal({ count, onApply, onClose, types, locations, allTags }) {
           </button>
         </div>
         <div className="p-6 space-y-5">
-          {/* Add Tags */}
+          {/* Tag changes */}
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1.5">Add Tags <span className="text-slate-400 font-normal">(appended to existing tags)</span></label>
+            <label className="block text-sm font-medium text-slate-700 mb-1.5"><select aria-label="Tag action" value={removeTags ? 'remove' : 'add'} onChange={event => setRemoveTags(event.target.value === 'remove')}>
+              <option value="add">Add tags</option><option value="remove">Remove tags</option>
+            </select></label>
             <div className="flex gap-2">
               <input
                 type="text"
@@ -4451,7 +4456,7 @@ function BulkEditModal({ count, onApply, onClose, types, locations, allTags }) {
               />
               <button type="button" onClick={() => addTag(tagInput)} disabled={!tagInput.trim()}
                 className="px-3 py-2 bg-violet-600 hover:bg-violet-700 disabled:opacity-40 text-white rounded-lg text-sm font-medium transition-colors">
-                Add
+                Select
               </button>
             </div>
             {allTags.length > 0 && (
@@ -4459,7 +4464,7 @@ function BulkEditModal({ count, onApply, onClose, types, locations, allTags }) {
                 {allTags.filter(t => !pendingTags.includes(t)).map(t => (
                   <button key={t} type="button" onClick={() => addTag(t)}
                     className="px-2 py-0.5 text-xs bg-violet-50 text-violet-700 border border-violet-200 rounded-full hover:bg-violet-100 transition-colors">
-                    + {t}
+                    {removeTags ? '−' : '+'} {t}
                   </button>
                 ))}
               </div>
@@ -4501,7 +4506,7 @@ function BulkEditModal({ count, onApply, onClose, types, locations, allTags }) {
             Cancel
           </button>
           <button
-            onClick={() => onApply({ addTags: pendingTags, setType: setType || null, setLocation: setLocation || null })}
+            onClick={() => onApply({ removeTags, addTags: pendingTags, setType: setType || null, setLocation: setLocation || null })}
             disabled={!pendingTags.length && !setType && !setLocation}
             className="flex-1 px-4 py-2.5 bg-teal-600 hover:bg-teal-700 disabled:opacity-40 text-white rounded-xl font-medium text-sm transition-colors">
             Apply to {count} {count === 1 ? 'entry' : 'entries'}
@@ -5361,9 +5366,10 @@ export default function IPAddressManager() {
   const [showCIDR, setShowCIDR] = useState(false);
   const [showSubnet, setShowSubnet] = useState(false);
   const [showTopology, setShowTopology] = useState(false);
-  // '' | 'offline' | 'online' | 'unknown'. Kept alongside the other filters
-  // rather than as a separate mode, so it composes with search, type and tag.
-  const [selectedStatus, setSelectedStatus] = useState('');
+  const [savedFilters] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('ip-filters')) || {}; } catch { return {}; }
+  });
+  const [selectedStatus, setSelectedStatus] = useState(savedFilters.selectedStatus || '');
   const [showMdns, setShowMdns] = useState(false);
   const [showWatch, setShowWatch] = useState(false);
   const [whatsNew, setWhatsNew] = useState(null);   // { releases } once the server says to show it
@@ -5422,12 +5428,42 @@ export default function IPAddressManager() {
 
   // UI state (declared here so all useEffect hooks below can safely reference them)
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedType, setSelectedType] = useState('');
-  const [selectedLocation, setSelectedLocation] = useState('');
-  const [selectedTag, setSelectedTag] = useState('');
-  const [showReserved, setShowReserved] = useState(false);
+  const [selectedType, setSelectedType] = useState(savedFilters.selectedType || '');
+  const [selectedLocation, setSelectedLocation] = useState(savedFilters.selectedLocation || '');
+  const [selectedTag, setSelectedTag] = useState(savedFilters.selectedTag || '');
+  const [showReserved, setShowReserved] = useState(savedFilters.showReserved || false);
   const [expandedCard, setExpandedCard] = useState(null);
-  const [viewMode, setViewMode] = useState('cards');
+  const [viewMode, setViewMode] = useState(() => localStorage.getItem('ip-layout') === 'table' ? 'table' : 'cards');
+  const [overview, setOverview] = useState(null);
+  const allDevices = overview !== null;
+  useEffect(() => {
+    if (!allDevices) return;
+    let cancelled = false;
+    let timer;
+    async function refresh() {
+      try {
+        const data = await apiGet('/api/watch/devices?overview=1');
+        if (!cancelled) setOverview(data);
+      } catch {
+        if (!cancelled) setOverview({ error: true });
+      } finally {
+        if (!cancelled) timer = setTimeout(refresh, 60000);
+      }
+    }
+    refresh();
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [allDevices]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('ip-layout', viewMode);
+      localStorage.setItem('ip-filters', JSON.stringify({
+        selectedType, selectedTag, selectedLocation, selectedStatus, showReserved,
+      }));
+    } catch {
+      // Keep filters usable even when browser storage is full.
+    }
+  }, [viewMode, selectedType, selectedTag, selectedLocation, selectedStatus, showReserved]);
   const [showFreeIPs, setShowFreeIPs] = useState(false);
   const [copiedIP, setCopiedIP] = useState(null);
   const [editingItem, setEditingItem] = useState(null);
@@ -5848,6 +5884,7 @@ export default function IPAddressManager() {
   // critical for /16 networks that could have tens of thousands of free IPs.
   const showFreeInList = uiPrefs.showFreeInList !== false;
   const allDisplayData = useMemo(() => {
+    if (overview) return deviceRows(networkIpData, networkConfig, overview);
     const assigned = networkIpData.filter(item => item.assetName !== 'Free');
     if (!showFreeInList) return assigned;
     const freeEntries = freeStaticIPs.map(ip => ({
@@ -5855,7 +5892,7 @@ export default function IPAddressManager() {
       apps: '', notes: '', tags: [], updatedAt: null,
     }));
     return [...assigned, ...freeEntries];
-  }, [networkIpData, freeStaticIPs, showFreeInList]);
+  }, [networkIpData, freeStaticIPs, showFreeInList, overview, networkConfig]);
 
   const filteredData = useMemo(() => {
     return allDisplayData.filter(item => {
@@ -5864,8 +5901,11 @@ export default function IPAddressManager() {
       const searchLower = searchTerm.toLowerCase();
       const itemTags = item.tags || [];
       const matchesSearch = !searchTerm ||
-        item.assetName.toLowerCase().includes(searchLower) ||
-        item.hostname.toLowerCase().includes(searchLower) ||
+        (item.assetName || '').toLowerCase().includes(searchLower) ||
+        (item.mac || '').toLowerCase().includes(searchLower) ||
+        (item.vendor || item.macVendor || '').toLowerCase().includes(searchLower) ||
+        item.sources?.some(source => source.toLowerCase().includes(searchLower)) ||
+        (item.hostname || '').toLowerCase().includes(searchLower) ||
         item.ip.toLowerCase().includes(searchLower) ||
         (item.apps || '').toLowerCase().includes(searchLower) ||
         (item.location || '').toLowerCase().includes(searchLower) ||
@@ -5877,11 +5917,13 @@ export default function IPAddressManager() {
       const matchesLocation = !selectedLocation || item.location === selectedLocation;
       const matchesTag = !selectedTag || itemTags.includes(selectedTag);
 
-      const matchesStatus = matchesStatusFilter(item, pingStatus[item.ip], selectedStatus);
+      const managed = (!overview || item.managed) && !['Free', 'Reserved'].includes(item.assetName);
+      const matchesStatus = !selectedStatus || (managed &&
+        (selectedStatus === 'managed' || matchesStatusFilter(item, pingStatus[item.ip], selectedStatus)));
 
       return matchesSearch && matchesType && matchesLocation && matchesTag && matchesStatus;
     });
-  }, [allDisplayData, searchTerm, selectedType, selectedLocation, selectedTag, showReserved,
+  }, [allDisplayData, overview, searchTerm, selectedType, selectedLocation, selectedTag, showReserved,
       selectedStatus, pingStatus]);
 
   const sortedData = useMemo(() => {
@@ -5893,9 +5935,12 @@ export default function IPAddressManager() {
         bv = ipOrdinal(b.ip, networkConfig.subnet);
         return sortDir === 'asc' ? av - bv : bv - av;
       }
-      if (sortField === 'updatedAt') {
-        av = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
-        bv = b.updatedAt ? new Date(b.updatedAt).getTime() : 0;
+      if (sortField === 'assetName' && overview) {
+        av = (a.assetName || a.hostname || a.vendor || '').toLowerCase();
+        bv = (b.assetName || b.hostname || b.vendor || '').toLowerCase();
+      } else if (sortField === 'updatedAt') {
+        av = (a.lastModified || a.updatedAt) ? new Date(a.lastModified || a.updatedAt).getTime() : 0;
+        bv = (b.lastModified || b.updatedAt) ? new Date(b.lastModified || b.updatedAt).getTime() : 0;
       } else {
         av = (a[sortField] || '').toLowerCase();
         bv = (b[sortField] || '').toLowerCase();
@@ -5904,7 +5949,7 @@ export default function IPAddressManager() {
       if (av > bv) return sortDir === 'asc' ? 1 : -1;
       return 0;
     });
-  }, [filteredData, sortField, sortDir]);
+  }, [filteredData, sortField, sortDir, overview, networkConfig]);
 
   const stats = useMemo(() => {
     const active = networkIpData.filter(i => i.assetName !== 'Reserved' && i.assetName !== 'Free');
@@ -6063,8 +6108,13 @@ export default function IPAddressManager() {
     setHasChanges(true);
   };
 
-  const copyToClipboard = (ip) => {
-    navigator.clipboard.writeText(ip);
+  const copyToClipboard = async (ip) => {
+    try {
+      await navigator.clipboard.writeText(ip);
+    } catch {
+      window.prompt('Copy this value', ip);
+      return;
+    }
     setCopiedIP(ip);
     setTimeout(() => setCopiedIP(null), 2000);
   };
@@ -6088,15 +6138,20 @@ export default function IPAddressManager() {
   const selectAll = () => setSelectedIPs(new Set(sortedData.map(i => i.ip)));
   const clearSelection = () => setSelectedIPs(new Set());
 
-  const handleBulkEdit = ({ addTags, setType, setLocation }) => {
+  const handleBulkEdit = ({ removeTags, addTags, setType, setLocation }) => {
     const now = new Date().toISOString();
     setIpData(prev => prev.map(item => {
       if (!isSelected(item)) return item;
       const updated = { ...item, updatedAt: now };
-      if (addTags?.length) updated.tags = [...new Set([...(item.tags || []), ...addTags])];
+      if (addTags?.length) {
+        updated.tags = removeTags
+          ? (item.tags || []).filter(tag => !addTags.includes(tag))
+          : [...new Set([...(item.tags || []), ...addTags])];
+      }
       if (setType)     updated.type     = setType;
       if (setLocation) updated.location = setLocation;
       const changes = computeDiff(item, updated);
+      if (!changes.length) return item;
       const entry = { ts: now, changes, bulk: true };
       const history = [...(item.history || []), entry].slice(-20);
       return { ...updated, history };
@@ -6789,7 +6844,7 @@ export default function IPAddressManager() {
               <span className="text-xs text-slate-400 font-mono">{subnetCIDR(networkConfig.subnet)}</span>
               <div className="flex-1" />
               {/* View toggle */}
-              <div className="flex items-center bg-white border border-slate-200 rounded-lg p-0.5">
+              {!allDevices && <div className="flex items-center bg-white border border-slate-200 rounded-lg p-0.5">
                 <button
                   onClick={() => setViewMode('cards')}
                   className={`px-3 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
@@ -6802,7 +6857,7 @@ export default function IPAddressManager() {
                     viewMode === 'table' ? 'bg-slate-800 text-white' : 'text-slate-500 hover:text-slate-700'
                   }`}
                 >Table</button>
-              </div>
+              </div>}
             </div>
           </div>
         </div>
@@ -6989,25 +7044,40 @@ export default function IPAddressManager() {
             </div>
           </div>
 
-          {/* Stats Bar */}
-          <div className="flex flex-wrap gap-4 mb-4 text-sm">
-            <div className="flex items-center gap-2">
-              <div className="w-2 h-2 rounded-full bg-emerald-500"></div>
-              <span className="text-slate-600">{stats.active} Active</span>
+          {persistMode === 'api' && (
+            <div className="inline-flex p-1 rounded-xl bg-slate-100 mb-3 text-sm font-medium">
+              {['Inventory', 'All devices'].map((label, index) => (
+                <button key={label} aria-pressed={allDevices === Boolean(index)}
+                  className="px-4 py-2 rounded-lg text-slate-600 aria-pressed:bg-white aria-pressed:text-slate-900 aria-pressed:shadow-sm"
+                  onClick={() => {
+                    if (Boolean(index) === allDevices) return;
+                    clearSelection();
+                    setSelectedStatus('');
+                    setShowFreeIPs(false);
+                    setOverview(index ? { loading: true } : null);
+                  }}>{label}</button>
+              ))}
             </div>
-            <div className="flex items-center gap-2">
-              <div className="w-2 h-2 rounded-full bg-purple-500"></div>
-              <span className="text-slate-600">{stats.virtual} Virtual</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="w-2 h-2 rounded-full bg-blue-500"></div>
-              <span className="text-slate-600">{stats.physical} Physical</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="w-2 h-2 rounded-full bg-slate-300"></div>
-              <span className="text-slate-600">{stats.reserved} Reserved</span>
-            </div>
-            <button
+          )}
+          <div className="flex flex-wrap gap-2 mb-4 text-sm">
+            {[
+              ['managed', 'Managed', stats.active, 'bg-slate-400'],
+              ['online', 'Online', stats.online, 'bg-emerald-500'],
+              ['offline', 'Offline', stats.offline, 'bg-red-500'],
+              ['maintenance', 'Maintenance', stats.maintenance, 'bg-amber-500'],
+            ].map(([status, label, count, dot]) => (
+              <button key={label} aria-pressed={selectedStatus === status}
+                className="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 text-slate-600 hover:border-teal-400 aria-pressed:border-teal-600 aria-pressed:bg-teal-50 aria-pressed:text-teal-800"
+                onClick={() => {
+                  setSelectedStatus(selectedStatus === status ? '' : status);
+                }}>
+                <span aria-hidden="true" className={`w-2 h-2 rounded-full ${dot}`} />
+                {label} <strong className="tabular-nums">{count}</strong>
+                {status === 'maintenance' && stats.maintenanceResponding > 0 &&
+                  <span className="ml-2 rounded bg-amber-100 text-amber-800 px-1">{stats.maintenanceResponding} up</span>}
+              </button>
+            ))}
+            {!allDevices && <button
               onClick={() => setShowFreeIPs(!showFreeIPs)}
               className={`flex items-center gap-2 px-3 py-1 rounded-full transition-colors ${
                 showFreeIPs
@@ -7016,9 +7086,12 @@ export default function IPAddressManager() {
               }`}
             >
               <CircleDot className="w-3 h-3" />
-              <span className="font-medium">{stats.freeStatic} Free Static</span>
+              <span className="font-medium">Free IPs <strong>{stats.freeStatic}</strong></span>
               {showFreeIPs ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-            </button>
+            </button>}
+            {!allDevices && <span className="self-center text-xs text-slate-500 sm:ml-auto">
+              {stats.virtual} Virtual · {stats.physical} Physical · {stats.reserved} Reserved
+            </span>}
           </div>
 
           {/* Free Static IPs Panel */}
@@ -7081,7 +7154,7 @@ export default function IPAddressManager() {
 
           {/* Bulk Selection Bar */}
           {selectedIPs.size > 0 && (
-            <div className="flex items-center gap-3 px-4 py-3 bg-violet-50 border border-violet-200 rounded-xl">
+            <div className="flex flex-wrap items-center gap-3 px-4 py-3 bg-violet-50 border border-violet-200 rounded-xl">
               <span className="text-sm font-semibold text-violet-800">
                 {selectedIPs.size} selected
               </span>
@@ -7112,12 +7185,12 @@ export default function IPAddressManager() {
 
           {/* Search and Filters */}
           <div className="flex flex-wrap gap-3 items-center">
-            <div className="relative flex-1 min-w-64">
+            <div className="relative flex-1 min-w-[min(100%,16rem)]">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
               <input
                 ref={searchRef}
                 type="text"
-                placeholder="Search IP, hostname, service, location, or tag..."
+                placeholder={allDevices ? 'Search IP, hostname, MAC or source…' : 'Search IP, hostname, service, location or tag…'}
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="w-full pl-10 pr-4 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-400 focus:border-transparent text-sm"
@@ -7146,59 +7219,7 @@ export default function IPAddressManager() {
               ))}
             </select>
 
-            {/* A toggle rather than another dropdown: the common need is "show me
-                what is down so I can deal with it", and that should be one click.
-                It composes with the other filters rather than replacing them. */}
-            <button
-              onClick={() => setSelectedStatus(selectedStatus === 'offline' ? '' : 'offline')}
-              aria-pressed={selectedStatus === 'offline'}
-              title={selectedStatus === 'offline'
-                ? 'Showing offline devices only — click to show all'
-                : 'Show only devices that are not responding'}
-              className={`px-3 py-2 rounded-lg text-sm border transition-colors flex items-center gap-2 ${
-                selectedStatus === 'offline'
-                  ? 'bg-red-50 border-red-300 text-red-700'
-                  : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'}`}>
-              <span className={`inline-block w-2 h-2 rounded-full ${stats.offline ? 'bg-red-400' : 'bg-slate-300'}`} />
-              Offline
-              {stats.offline > 0 && (
-                <span className={`text-xs font-medium ${selectedStatus === 'offline' ? 'text-red-700' : 'text-slate-400'}`}>
-                  {stats.offline}
-                </span>
-              )}
-            </button>
-
-            {/* Only shown when something is actually flagged — an empty filter
-                for a feature nobody is using is just clutter. It turns amber
-                when a flagged host is answering again, which is the prompt to
-                clear the flag before it becomes an alert silenced for ever. */}
-            {(stats.maintenance > 0 || selectedStatus === 'maintenance') && (
-              <button
-                onClick={() => setSelectedStatus(selectedStatus === 'maintenance' ? '' : 'maintenance')}
-                aria-pressed={selectedStatus === 'maintenance'}
-                title={stats.maintenanceResponding > 0
-                  ? `${stats.maintenanceResponding} device${stats.maintenanceResponding === 1 ? ' is' : 's are'} flagged for maintenance but responding again — clear the flag when the work is done`
-                  : 'Show only devices flagged as under maintenance'}
-                className={`px-3 py-2 rounded-lg text-sm border transition-colors flex items-center gap-2 ${
-                  selectedStatus === 'maintenance'
-                    ? 'bg-amber-50 border-amber-300 text-amber-800'
-                    : stats.maintenanceResponding > 0
-                      ? 'bg-white border-amber-300 text-amber-700 hover:border-amber-400'
-                      : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'}`}>
-                <Wrench className="w-3.5 h-3.5" />
-                Maintenance
-                <span className={`text-xs font-medium ${selectedStatus === 'maintenance' ? 'text-amber-800' : 'text-slate-400'}`}>
-                  {stats.maintenance}
-                </span>
-                {stats.maintenanceResponding > 0 && (
-                  <span className="text-xs font-semibold text-amber-600">
-                    {stats.maintenanceResponding} up
-                  </span>
-                )}
-              </button>
-            )}
-
-            <label className="flex items-center gap-2 text-sm text-slate-600 cursor-pointer">
+            {!allDevices && <label className="flex items-center gap-2 text-sm text-slate-600 cursor-pointer">
               <input
                 type="checkbox"
                 checked={showReserved}
@@ -7206,7 +7227,7 @@ export default function IPAddressManager() {
                 className="w-4 h-4 rounded border-slate-300 text-slate-600 focus:ring-slate-400"
               />
               Show Reserved
-            </label>
+            </label>}
 
             {hasActiveFilters && (
               <button
@@ -7243,7 +7264,7 @@ export default function IPAddressManager() {
       {/* Results Count */}
       <div className="max-w-7xl mx-auto px-4 py-3">
         <p className="text-sm text-slate-500">
-          Showing {filteredData.length} of {showReserved ? allDisplayData.length : stats.active + stats.freeStatic} addresses
+          Showing {filteredData.length} of {allDevices || showReserved ? allDisplayData.length : allDisplayData.length - stats.reserved} addresses
           {hasChanges && persistMode !== 'api' && <span className="ml-2 text-amber-600">• Changes pending export</span>}
           {persistMode === 'api' && <span className="ml-2 text-emerald-600">• {saveError || saveStatus}</span>}
         </p>
@@ -7261,7 +7282,15 @@ export default function IPAddressManager() {
 
       {/* Content */}
       <div className="max-w-7xl mx-auto px-4 pb-8">
-        {viewMode === 'cards' ? (
+        {allDevices ? (
+          <DeviceList rows={sortedData} overview={overview} sort={handleSort} icon={sortIcon}
+            copied={copiedIP} copy={copyToClipboard}
+            add={row => setEditingItem({
+              ip: row.ip, networkId: activeNetworkId, assetName: row.hostname || '',
+              hostname: row.hostname || '', mac: row.mac || '', type: 'Physical',
+              tags: [], apps: '', location: '', notes: '',
+            })} />
+        ) : viewMode === 'cards' ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {sortedData.map((item, index) => {
               const isExpanded = expandedCard === item.ip;
@@ -7972,7 +8001,7 @@ export default function IPAddressManager() {
                             ))}
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-xs text-slate-400 whitespace-nowrap">{formatDate(item.updatedAt)}</td>
+                        <td className="px-4 py-3 text-xs text-slate-400 whitespace-nowrap">{formatDate(item.lastModified || item.updatedAt)}</td>
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-1.5">
                             <button
@@ -8008,7 +8037,7 @@ export default function IPAddressManager() {
           </div>
         )}
 
-        {filteredData.length === 0 && (
+        {!overview?.loading && filteredData.length === 0 && (
           <div className="text-center py-12">
             <Filter className="w-12 h-12 text-slate-300 mx-auto mb-4" />
             <h3 className="text-lg font-medium text-slate-700 mb-1">

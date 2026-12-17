@@ -2,7 +2,7 @@
 
 A clean, fast web app for managing your home network's IP addresses — built to replace the spreadsheet you've been using for years.
 
-Documentation updated for **v2.18.0**. Deploy it as a lightweight LXC container on Proxmox to track your inventory, reachability, services and dependencies.
+Documentation updated for **v2.19.0**. Deploy it as a lightweight LXC container on Proxmox to track your inventory, reachability, services and dependencies.
 
 ---
 
@@ -14,6 +14,7 @@ Documentation updated for **v2.18.0**. Deploy it as a lightweight LXC container 
 | 🔑 [First Login & Security](First-Login) | Set up your credentials |
 | 🔐 [Two-Factor Authentication](Two-Factor-Authentication) | Optional 6-digit codes on sign-in |
 | ⚙️ [Network Configuration](Network-Configuration) | Tell the app about your subnet |
+| 🔎 [All devices](All-Devices) | Compare inventory, DHCP and ARP observations |
 | 📥 [Importing Devices](Importing-Devices) | ARP scan, Proxmox import, CSV/Excel |
 | 💙 [Service Health Checks](Service-Health-Checks) | HTTP/HTTPS probes per device |
 | 🌐 [Domain Tracker](Domain-Tracker) | Track domain expiry via RDAP |

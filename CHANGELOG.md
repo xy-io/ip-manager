@@ -6,6 +6,14 @@ The current version's release notes are always shown in [README.md](./README.md)
 
 ---
 
+## v2.19.0
+
+Switch from Inventory to All devices to see managed entries alongside recent discovery results and configured DHCP leases. Filter the dashboard by status, add or remove tags in bulk and see when entries changed.
+
+The browser session can request /api/watch/devices?overview=1 for discovery and lease data. Existing API-key responses and apiVersion 1.2 are unchanged.
+
+---
+
 ## v2.18.1
 
 The browser checks for updates every ten seconds while idle. It merges separate edits and asks you to choose when the same field changes. Failed saves stay visible with a retry action. Bulk releases are scoped to the selected network and require confirmation.

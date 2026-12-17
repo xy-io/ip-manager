@@ -32,7 +32,7 @@ Debounced saves shipped in v2.4.0.
 ### Passkey / WebAuthn authentication
 Replace (or supplement) the username/password login with passkey support. Passkeys are phishing-resistant, require no password to remember, and are natively supported by all modern browsers and operating systems. The implementation would store a public key and credential ID per user, handle the WebAuthn challenge-response handshake, and fall back gracefully to password login for browsers that don't support it.
 
-Should come **after** the session-expiry and rate-limiting work above — building it on the current session handling would mean redoing it.
+Session expiry and login throttling shipped in v2.4.0.
 
 ### Multi-user support
 Currently single-user. Allow multiple named accounts with role-based access (read-only viewer vs. full admin). Useful for shared home lab environments.
@@ -63,36 +63,8 @@ Full design, including the notification policy and phasing, in [wiki/Network-Wat
 
 ---
 
-### All devices view — the network as it actually is
-
-A third mode on the home view, beside cards and table: **Inventory** (the default) and **All devices**.
-
-The inventory shows what you manage, which is largely the static range. It cannot answer "what is actually on my network", because everything holding a DHCP lease is invisible to it. This merges the two into one list, marking which rows are managed and which are merely present.
-
-**Not a "DHCP" tab.** A DHCP-only view excludes every static device, so it never answers the whole question either. The useful list is everything, with provenance.
-
-**Sources, merged.** Pi-hole leases where configured (authoritative, named), plus ARP discovery results (works everywhere, no Pi-hole needed). Each row shows where it came from, and the view degrades gracefully when only one source is available.
-
-**Reuses what exists.** Search and sort carry over from the main list; the **Add** button from v2.15.0 appears on rows that are not in the inventory, so the view is an on-ramp rather than a dead end. Read-only otherwise.
-
-**The line this must hold**, or it should not be built:
-
-| View | Answers |
-|---|---|
-| Inventory | What do I manage? Editable. |
-| All devices | What is on the network right now? Reference. |
-| [Network Watch](./wiki/Network-Watch.md) | Is this expected? History and identity over time. Opt-in. |
-
-Network Watch already lists observed devices, so the risk is two places showing the same thing. If that distinction cannot be made obvious on screen, the right answer is to send people to Network Watch instead of building a second list.
-
-**Scope discipline.** A view toggle, not a new top-level concept — the inventory stays the default and this adds no settings of its own. It stops being justified the moment it grows its own configuration.
-
----
-
 ## Under Consideration
 
-- **Dark mode persistence** — remember last-used theme across sessions (currently resets on page load)
-- **Bulk tag editor** — apply or remove tags across multiple entries at once
 - **SNMP discovery** — passive discovery via SNMP for managed switches and routers (mDNS shipped in v2.10.0)
 
 ---
@@ -112,10 +84,11 @@ Nothing here is being built unless asked for.
 
 ## Completed
 
-See [CHANGELOG.md](./CHANGELOG.md) for a full history of released features.
+The browser also remembers the dark mode setting. See [CHANGELOG.md](./CHANGELOG.md) for release history.
 
 | Version | Feature |
 |---------|---------|
+| v2.19.0 | [All devices](./wiki/All-Devices.md), dashboard status filters, remembered layout and filters, bulk tag removal |
 | v2.18.1 | Safer saves across web and iOS |
 | v2.18.0 | Maintenance flag: deliberately-offline hosts excluded from counts and alerts |
 | v2.17.0 | Offline filter on the main list, with a live count |

@@ -4,7 +4,7 @@ A clean, fast web app for managing your home network's IP addresses — built to
 
 [![Website](https://img.shields.io/badge/website-xy--io.github.io%2Fip--manager-10b981?style=flat-square&logo=githubpages)](https://xy-io.github.io/ip-manager/)
 ![React](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react)
-![Vite](https://img.shields.io/badge/Vite-5-646CFF?style=flat-square&logo=vite)
+![Vite](https://img.shields.io/badge/Vite-6-646CFF?style=flat-square&logo=vite)
 ![Tailwind](https://img.shields.io/badge/Tailwind-3-38BDF8?style=flat-square&logo=tailwindcss)
 ![Nginx](https://img.shields.io/badge/Nginx-ready-009639?style=flat-square&logo=nginx)
 ![License](https://img.shields.io/badge/license-PolyForm_NC-blue?style=flat-square)
@@ -15,6 +15,7 @@ A clean, fast web app for managing your home network's IP addresses — built to
 
 Managing a home lab network across servers, VMs, containers, cameras, switches, and IoT devices gets complicated fast. This tool gives you a single place to:
 
+- **[All devices](https://github.com/xy-io/ip-manager/wiki/All-Devices)** combines your inventory, the most recent ARP discovery results and available Pi-hole DHCP leases. Check the source labels before adding a device.
 - **Look up any IP address** instantly by name, hostname, service, location, or tag
 - **See what's running** on each address — service, container type, host/hypervisor, physical location
 - **Track free IPs** in your static range with one-click claiming for new servers or containers
@@ -44,6 +45,12 @@ The app understands your network layout and is fully configurable via the ⚙️
 | Green entries | Free — available to claim |
 
 You can paste your full network address (e.g. `192.168.0.0` or `172.16.0.0`) and the app strips trailing zeros automatically to derive the correct prefix.
+
+### v2.19.0 — All devices and dashboard filters
+
+Switch from Inventory to All devices to see managed entries alongside recent discovery results and configured DHCP leases. Filter the dashboard by status, add or remove tags in bulk and see when entries changed.
+
+---
 
 ### v2.18.1 — Safer saves across web and iOS
 
@@ -197,9 +204,9 @@ Service icons can now be overridden per entry — open the edit modal, click **P
 
 ## Screenshots
 
-> Cards view — light mode, showing 91 IP entries with status dots, type badges, location chips, and tags.
+> The v2.19.0 dashboard with sample devices, status filters and the All devices switch.
 
-![IP Address Manager Preview](./preview.png)
+![IP Address Manager Preview](./marketing/screenshots/dashboard-v2.19.png)
 
 ---
 
@@ -208,7 +215,7 @@ Service icons can now be overridden per entry — open the edit modal, click **P
 | Layer | Technology |
 |---|---|
 | Frontend | React 18, Tailwind CSS 3, Lucide Icons |
-| Build tool | Vite 5 |
+| Build tool | Vite 6 |
 | API server | Node.js + Express |
 | Database | SQLite via `better-sqlite3` |
 | Excel export | SheetJS (xlsx) |
@@ -396,12 +403,7 @@ node scripts/smoke-test.cjs --build && ip-manager-update
 
 Planned work and ideas under consideration live in **[ROADMAP.md](./ROADMAP.md)**. The full history of what has shipped is in **[CHANGELOG.md](./CHANGELOG.md)**.
 
-Currently next up:
-
-- Remaining security hardening — argument-safe shell invocation, support-bundle redaction, login rate limiting, session expiry
-- Correctness fixes — Proxmox sync refresh, card expansion state, and a read-modify-write race on save
-- Performance — memoised list rows and virtualisation for large networks
-- Then: outbound webhooks / ntfy notifications, an audit log, and an iOS client built on the v2.1 API
+The next maintenance work covers the remaining frontend split and larger inventories. Planned Network Watch work includes optional per-device alerts and grouping related outages. The native iOS client has a separate [compatibility guide](https://github.com/xy-io/ip-manager/wiki/iOS-Client-Handover).
 
 ---
 

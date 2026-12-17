@@ -920,6 +920,17 @@ async function testIosCompatibility() {
   }
   const asKey = { headers: { 'X-API-Key': key, Accept: 'application/json' }, useSession: false };
 
+  await test('Network Watch keeps its ledger response for native API keys', async () => {
+    for (const path of ['/api/watch/devices', '/api/watch/devices?overview=1']) {
+      const res = await GET(path, asKey);
+      if (res.status !== 200 || !Array.isArray(res.json?.devices) || !res.json.summary ||
+          typeof res.json.enabled !== 'boolean' || 'leases' in res.json || 'arp' in res.json) {
+        return path + ' unexpectedly changed the native ledger response';
+      }
+    }
+    return true;
+  });
+
   // 1 & 9 & 10 — every dashboard GET answers with JSON, using only a key.
   const DASHBOARD = [
     '/api/health',

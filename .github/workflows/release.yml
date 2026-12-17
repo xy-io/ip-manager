@@ -98,7 +98,13 @@ jobs:
               f.write(body)
           PYEOF
 
-          gh release create "${TAG}" --target "$GITHUB_SHA" \
+          if ! gh release create "${TAG}" --target "$GITHUB_SHA" \
             --repo "${GH_REPO}" \
             --title "${TAG}" \
-            --notes-file /tmp/release_notes.md
+            --notes-file /tmp/release_notes.md; then
+            # GitHub can return a server error after publishing a release.
+            # Verify the public release and its target before treating it as successful.
+            gh release view "$TAG" --repo "$GH_REPO" --json isDraft,targetCommitish,tagName |
+              jq -e --arg sha "$GITHUB_SHA" --arg tag "$TAG" \
+                '.isDraft == false and .targetCommitish == $sha and .tagName == $tag'
+          fi
