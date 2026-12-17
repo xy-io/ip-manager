@@ -200,6 +200,8 @@ module.exports = function registerDomainRoutes(app, deps) {
       error: cfg.error,
       syncing,
       enriching,
+      discovered: cfg.items.length,
+      matches: cf.matches(rows, cfg.items),
       linked: rows.filter((row) => owns(row, cfg)).map((row) => row.id),
       tracked: rows.filter((row) => owns(row, cfg)).length,
       skipped: cfg.items.filter((item) => otherNames.has(item.domain)).map((i) => i.domain),
@@ -218,18 +220,50 @@ module.exports = function registerDomainRoutes(app, deps) {
   async function nameservers(owner) {
     for (const row of getDomains().filter((r) => r.accountRef === owner && r.source === 'cloudflare')) {
       if (config()?.owner !== owner) break;
+      if (config()?.error || row.error || !row.expiry) {
+        await fallback(row, config());
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        continue;
+      }
       try {
         const lookup = await rdapLookup(row.domain);
         if (config()?.owner !== owner) break;
         if (lookup.nameservers.length)
           saveDomains(
-            getDomains().map((r) => (r.id === row.id ? { ...r, nameservers: lookup.nameservers } : r)),
+            getDomains().map((r) =>
+              r.id === row.id && owns(r, config()) ? { ...r, nameservers: lookup.nameservers } : r,
+            ),
           );
       } catch {
         /* Registration data remains useful when RDAP is unavailable. */
       }
       await new Promise((resolve) => setTimeout(resolve, 500));
     }
+  }
+
+  async function fallback(entry, snapshot) {
+    let data;
+    try {
+      data = await rdapLookup(entry.domain);
+    } catch {
+      /* retain cached data */
+    }
+    const cfg = config();
+    if (!owns(entry, cfg) || cfg.lastSync !== snapshot.lastSync || cfg.error !== snapshot.error)
+      return false;
+    let updated = false;
+    saveDomains(
+      getDomains().map((row) => {
+        if (row.id !== entry.id || !owns(row, cfg) || row.lastChecked !== entry.lastChecked) return row;
+        updated = !!data?.expiry;
+        const result = cf.fallbackData(row, data);
+        if (!cfg.error && !cfg.items.some((item) => item.domain === cf.canonical(row.domain))) {
+          result.error = 'Missing from the latest Cloudflare list. ' + result.error;
+        }
+        return result;
+      }),
+    );
+    return updated;
   }
 
   let enriching = false;
@@ -280,7 +314,10 @@ module.exports = function registerDomainRoutes(app, deps) {
     } catch (err) {
       const message =
         err.publicMessage || 'Registrar unavailable. Check connectivity and reconnect if needed.';
-      if (old) dbSet('registrar_cloudflare', { ...old, error: message });
+      if (old) {
+        dbSet('registrar_cloudflare', { ...old, error: message });
+        if (!refreshOnly) enrich(old.owner);
+      }
       throw cf.failure(message);
     } finally {
       syncing = false;
@@ -301,9 +338,20 @@ module.exports = function registerDomainRoutes(app, deps) {
       if (action === 'connect') {
         if (typeof account !== 'string') throw cf.failure('Account ID required.');
         await sync({ account: account.toLowerCase(), token });
+      } else if (action === 'unlink' && req.body.confirm === true) {
+        const rows = getDomains();
+        const entry = rows.find((r) => r.id === req.body.id && r.source === 'cloudflare');
+        if (!entry || entry.accountRef !== req.body.accountRef)
+          throw cf.failure('This link changed. Reload the tracker.');
+        const manual = cf.unlink(entry);
+        saveDomains(rows.map((row) => (row.id === entry.id ? manual : row)));
+        await refreshManual(manual, true);
       } else if (!cfg) throw cf.failure('Cloudflare is disconnected.');
       else if (action === 'disconnect') dbSet('registrar_cloudflare', null);
-      else if (action === 'sync') await sync();
+      else if (action === 'link' && req.body.confirm === true) {
+        saveDomains(cf.link(getDomains(), cfg, req.body.ids, req.body.lastSync));
+        enrich(cfg.owner);
+      } else if (action === 'sync') await sync();
       else if (action === 'preferences' && typeof auto === 'boolean' && typeof daily === 'boolean') {
         dbSet('registrar_cloudflare', { ...cfg, auto, daily });
       } else if (action === 'import' && Array.isArray(domains)) {
@@ -399,7 +447,9 @@ module.exports = function registerDomainRoutes(app, deps) {
       try {
         await sync(null, true);
       } catch (err) {
-        return res.status(502).json({ error: err.publicMessage || 'Sync failed.' });
+        const cfg = config();
+        if (!cfg?.error || !owns(entry, cfg) || !(await fallback(entry, cfg)))
+          return res.status(502).json({ error: err.publicMessage || 'Sync failed.' });
       }
     } else await refreshManual(entry);
     const current = getDomains().find((d) => d.id === id);
@@ -407,14 +457,24 @@ module.exports = function registerDomainRoutes(app, deps) {
     res.json(current);
   });
 
-  async function refreshManual(entry) {
+  async function refreshManual(entry, keepDates = false) {
     let change;
     try {
       change = { ...(await rdapLookup(entry.domain)), error: null };
+      if (keepDates && !change.expiry && entry.expiry) {
+        change.expiry = entry.expiry;
+        change.error = 'RDAP returned no expiry. Last known expiry retained.';
+      }
     } catch (err) {
       change = { lastChecked: new Date().toISOString(), error: err.message };
     }
-    saveDomains(getDomains().map((row) => (row.id === entry.id ? { ...row, ...change } : row)));
+    saveDomains(
+      getDomains().map((row) =>
+        row.id === entry.id && row.source !== 'cloudflare' && row.lastChecked === entry.lastChecked
+          ? { ...row, ...change }
+          : row,
+      ),
+    );
   }
 
   async function refreshDomainsCache() {

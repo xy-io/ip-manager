@@ -1,10 +1,22 @@
 # IP Address Manager roadmap
 
-**Current release [v2.21.0](https://github.com/xy-io/ip-manager/releases/tag/v2.21.0)** · Updated 17 December 2026
+**Current release [v2.21.1](https://github.com/xy-io/ip-manager/releases/tag/v2.21.1)** · Updated 17 December 2026
 
-Open **Tools → Domains → Registrar settings** to connect Cloudflare with a read-only token. Review new domains before importing them, or turn on automatic import. Matching manual entries stay on RDAP. Disconnecting keeps your tracked domains.
+In **Tools → Domains → Registrar settings**, choose individual matches or select **Link all**. Review the names and confirm to keep the same records and IDs. Unlink from a domain’s **Registration details** to return to manual RDAP. Automatic import never links manual entries.
 
-See the [Domain Tracker guide](./wiki/Domain-Tracker.md) for setup, sync behaviour and recovery. Further registrar integrations are under consideration.
+The [Domain Tracker guide](./wiki/Domain-Tracker.md) covers token setup, automatic import and recovery.
+
+## Registrar candidates
+
+Cloudflare is the first supported registrar. Manual RDAP remains available to everyone. These candidates are under evaluation, with no release dates assigned.
+
+| Registrar | What to evaluate before implementation |
+| --- | --- |
+| [Amazon Route 53 Domains](https://docs.aws.amazon.com/Route53/latest/APIReference/API_domains_ListDomains.html) | Test listing registrations with a read-only IAM policy, pagination and expiry dates. |
+| [Namecheap](https://www.namecheap.com/support/api/methods/domains/get-list/) | Check API eligibility, client IP restrictions and safe credential handling for self-hosted users. |
+| [Porkbun](https://porkbun.com/api/json/v3/documentation) | Check account and domain access requirements, expiry coverage and least-privilege options. |
+
+For each provider, check credential scope, avoid any registration changes, confirm existing matches before linking and test unlinking, outages and iOS compatibility. Keep DNS hosting separate from registration.
 
 ## Proposed releases
 
@@ -57,6 +69,7 @@ See the [changelog](./CHANGELOG.md) for full release notes.
 
 | Version | Feature |
 |---------|---------|
+| v2.21.1 | Confirmed linking and unlinking, registrar counts, guided setup and RDAP fallback |
 | v2.21.0 | Optional Cloudflare Registrar, selective or automatic import and independent manual RDAP tracking |
 | v2.20.0 | Dashboard themes, attention panel, saved views, favourite addresses, recent edits, timed maintenance, discovery snapshots and source filters |
 | v2.19.0 | [All devices](./wiki/All-Devices.md), dashboard status filters, remembered layout and filters, bulk tag removal |

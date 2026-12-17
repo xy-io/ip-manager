@@ -2,7 +2,7 @@
 
 A clean, fast web app for managing your home network's IP addresses — built to replace the spreadsheet you've been using for years.
 
-Documentation updated for **v2.21.0**. Deploy it as a lightweight LXC container on Proxmox to track your inventory, reachability, services and dependencies.
+Documentation updated for **v2.21.1**. Deploy it as a lightweight LXC container on Proxmox to track your inventory, reachability, services and dependencies.
 
 ---
 
@@ -42,7 +42,7 @@ Documentation updated for **v2.21.0**. Deploy it as a lightweight LXC container 
 - **ARP scan & discovery** — sweep a reachable local subnet for responding devices
 - **Proxmox integration** — import VMs and LXC containers directly from the API, with scheduled background sync
 - **DNS reverse lookup** — PTR records resolved against your own DNS server (Pi-hole, Unbound, etc.)
-- **Domain Tracker** — retrieve registry-provided domain details via RDAP without a lookup API key; optionally import Cloudflare registrations
+- **Domain Tracker** — retrieve registry-provided domain details via RDAP without a lookup API key; optionally import Cloudflare registrations or link and unlink matching records
 - **Multi-network / VLAN** — manage multiple subnets independently, switch between them instantly
 - **500+ service icons** — automatic logos for Home Assistant, Proxmox, Sonarr, Pi-hole, and many more
 - **Import & export** — CSV/Excel import with column mapping; export to formatted .xlsx

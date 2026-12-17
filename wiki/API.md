@@ -33,7 +33,7 @@ Grant the narrowest scope that works. Home Assistant only ever reads, so a read-
 ```json
 {
   "apiVersion": "1.2",
-  "serverVersion": "2.21.0",
+  "serverVersion": "2.21.1",
   "capabilities": {
     "inventory": true, "networks": true, "ping": true, "serviceHealth": true,
     "domains": true, "domainWrite": true, "arpScan": true, "arpPresence": true,
@@ -310,6 +310,14 @@ The web session uses GET and PUT /api/ips?sync=1 with a revision, data and netwo
 A signed-in web session can request `GET /api/watch/devices?overview=1`. The response contains `enabled` (Pi-hole lookup), `leases`, `leaseError`, `arp`, `scannedAt` and an optional `warning`. This reads the latest discovery results without starting a scan. See [All devices](All-Devices).
 
 API keys always receive the standard Network Watch ledger response, including when the query parameter is present. API version 1.2 and the capability flags are unchanged.
+
+## v2.21.1 — Link existing domains to Cloudflare
+
+The public `apiVersion` remains 1.2. The session-only `/api/registrar/cloudflare` endpoint adds confirmed link and unlink actions. During a Cloudflare outage, linked records can use RDAP for expiry. Renewal and lock details may be stale until the next successful sync.
+
+GET adds `discovered` (registration count) and `matches` (eligible manual ID and domain pairs). POST JSON with `action: "link"`, `confirm: true`, the selected `ids` array and the latest `lastSync` value. A stale or invalid selection is rejected as a whole. For `action: "unlink"`, send `confirm: true`, `id` and the current record’s `accountRef`. Unlinking also works after disconnect. A 409 means a sync is in progress. Reload and review before retrying.
+
+Domain IDs remain stable when the web user changes source. Read the latest record after refresh. A successful fallback can return HTTP 200 with `fallback: true` and a warning in `error`. Keep handling 502 if no fresh expiry is available. Unlinked records omit Cloudflare flags. The existing domain envelope and API key scopes stay unchanged.
 
 ## v2.21.0 — Optional Cloudflare Registrar
 

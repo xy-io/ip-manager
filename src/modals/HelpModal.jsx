@@ -152,7 +152,7 @@ function HelpModal({ onClose }) {
         </ul>
 
         <H3>Domain Tracker</H3>
-        <P>Open Tools → Domains to track expiry with free RDAP lookups. Registrar settings lets you connect Cloudflare and review new registrations before importing them. Existing manual entries stay on RDAP.</P>
+        <P>Open Tools → Domains to track expiry with free RDAP lookups. Registrar settings lets you connect Cloudflare and review new registrations before importing them. Manual entries stay on RDAP unless you select Choose matches or Link all and confirm. To undo a link, open Registration details on the domain card and choose Unlink from Cloudflare.</P>
 
         <H3>Searching & filtering</H3>
         <P>Search by name, hostname, IP, MAC, service, location or tag. In All devices you can also search by source. Press <Kbd>/</Kbd> from anywhere to jump to it. Press <Kbd>Esc</Kbd> to clear.</P>

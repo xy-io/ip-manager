@@ -93,7 +93,16 @@ function merge(rows, items, owner, selected, checkedAt) {
     const item = byName.get(canonical(row.domain));
     if (!item)
       return { ...row, error: 'Missing from the latest Cloudflare list. Last known details retained.' };
-    return { ...row, ...item, error: null, lastChecked: checkedAt };
+    return {
+      ...row,
+      ...item,
+      domain: row.domain,
+      expiry: item.expiry ?? row.expiry,
+      registered: item.registered ?? row.registered,
+      fallback: false,
+      error: item.expiry === null ? 'Cloudflare returned no expiry.' : null,
+      lastChecked: checkedAt,
+    };
   });
   for (const [domain, item] of byName) {
     if (existing.has(domain) || !selected.has(domain)) continue;
@@ -110,4 +119,94 @@ function merge(rows, items, owner, selected, checkedAt) {
   return data;
 }
 
-module.exports = { canonical, registrations, seal, open, merge, failure };
+// Only unambiguous, previously manual records can be linked.
+function matches(rows, items) {
+  const names = new Set(items.map((item) => item.domain));
+  const counts = new Map();
+  for (const row of rows) {
+    const name = canonical(row.domain);
+    counts.set(name, (counts.get(name) || 0) + 1);
+  }
+  return rows
+    .filter((row) => {
+      const name = canonical(row.domain);
+      return (
+        (!row.source || row.source === 'manual') &&
+        !row.accountRef &&
+        counts.get(name) === 1 &&
+        names.has(name)
+      );
+    })
+    .map(({ id, domain }) => ({ id, domain }));
+}
+
+function link(rows, cfg, ids, snapshot) {
+  const allowed = new Set(matches(rows, cfg.items).map((r) => r.id));
+  if (
+    !snapshot ||
+    snapshot !== cfg.lastSync ||
+    cfg.error ||
+    !Array.isArray(ids) ||
+    !ids.length ||
+    new Set(ids).size !== ids.length ||
+    ids.some((id) => !allowed.has(id))
+  )
+    throw failure('The selection changed. Refresh and review the matching domains again.');
+  const byName = new Map(cfg.items.map((item) => [item.domain, item]));
+  const chosen = new Set(ids);
+  return rows.map((row) => {
+    if (!chosen.has(row.id)) return row;
+    const item = byName.get(canonical(row.domain));
+    return {
+      ...row,
+      ...item,
+      domain: row.domain,
+      id: row.id,
+      expiry: item.expiry ?? row.expiry,
+      registered: item.registered ?? row.registered,
+      source: 'cloudflare',
+      accountRef: cfg.owner,
+      error: item.expiry === null ? 'Cloudflare returned no expiry.' : null,
+      lastChecked: cfg.lastSync,
+    };
+  });
+}
+
+function unlink(row) {
+  const { source, accountRef, autoRenew, locked, fallback, ...manual } = row;
+  return { ...manual, error: null };
+}
+
+// Keep private registrar metadata and last known dates if RDAP omits a field.
+function fallbackData(row, data) {
+  if (!data)
+    return {
+      ...row,
+      fallback: false,
+      error: 'Cloudflare and RDAP unavailable. Last known details retained.',
+    };
+  return {
+    ...row,
+    expiry: data.expiry || row.expiry,
+    registered: data.registered || row.registered,
+    nameservers: data.nameservers?.length ? data.nameservers : row.nameservers,
+    lastChecked: data.lastChecked,
+    fallback: true,
+    error: data.expiry
+      ? 'Using RDAP expiry. Cloudflare renewal and lock details may be stale.'
+      : 'RDAP returned no expiry. Last known expiry and Cloudflare details retained.',
+  };
+}
+
+module.exports = {
+  matches,
+  link,
+  unlink,
+  fallbackData,
+  canonical,
+  registrations,
+  seal,
+  open,
+  merge,
+  failure,
+};

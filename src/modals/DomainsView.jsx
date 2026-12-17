@@ -76,7 +76,7 @@ export default function DomainsView({ onClose, initialSettings = false }) {
     warn('');
   }, []);
   const ref = useModalA11y(dialog ? close : onClose);
-  const { connected: online, pending = [], daily: sync, auto } = cfg;
+  const { connected: online, pending = [], matches = [], daily: sync, auto } = cfg;
   const reset = () => {
     search('');
     filter(0);
@@ -113,6 +113,7 @@ export default function DomainsView({ onClose, initialSettings = false }) {
       await load();
       after?.();
     } catch (e) {
+      await load();
       warn(e.message);
     } finally {
       setBusy(false);
@@ -125,6 +126,12 @@ export default function DomainsView({ onClose, initialSettings = false }) {
     pick([]);
     show('review');
   };
+  const chooseMatches = (all) => {
+    pick(all ? matches.map((m) => m.id) : []);
+    show('chooseLinks');
+  };
+  const confirmLinks = () =>
+    show({ link: matches.filter((m) => checked.includes(m.id)), lastSync: cfg.lastSync });
   const shown = rows
     .filter(
       (r) =>
@@ -286,8 +293,19 @@ export default function DomainsView({ onClose, initialSettings = false }) {
                       <details>
                         <summary>Registration details</summary>
                         <div>Registered {r.registered ? date(r.registered) : 'date unknown'}</div>
-                        {isCF && <div>Transfer lock {r.locked == null ? 'unknown' : r.locked ? 'on' : 'off'}</div>}
-                        {Array.isArray(r.status) && r.status.length > 0 && <div>Status · {r.status.join(', ')}</div>}
+                        {isCF && (
+                          <div>
+                            Transfer lock {r.locked == null ? 'unknown' : r.locked ? 'on' : 'off'}
+                          </div>
+                        )}
+                        {Array.isArray(r.status) && r.status.length > 0 && (
+                          <div>Status · {r.status.join(', ')}</div>
+                        )}
+                        {isCF && (
+                          <button disabled={busy} onClick={() => show({ unlink: r })}>
+                            Unlink from Cloudflare
+                          </button>
+                        )}
                       </details>
                       {r.error && <p className="notice">{r.error}</p>}
                       <footer>
@@ -350,9 +368,10 @@ export default function DomainsView({ onClose, initialSettings = false }) {
                     <>
                       <div className="metrics">
                         {[
-                          ['Tracked', cfg.tracked],
+                          ['Discovered', cfg.discovered],
+                          ['Linked', cfg.tracked],
+                          ['Manual matches', matches.length],
                           ['New domains', pending.length],
-                          ['Last sync', when(cfg.lastSync)],
                         ].map(([a, b]) => (
                           <div key={a}>
                             <small>{a}</small>
@@ -360,6 +379,7 @@ export default function DomainsView({ onClose, initialSettings = false }) {
                           </div>
                         ))}
                       </div>
+                      <p className="space">Last successful sync · {when(cfg.lastSync)}</p>
                       <div className="line">
                         <span className="green">
                           <ShieldCheck />
@@ -374,8 +394,8 @@ export default function DomainsView({ onClose, initialSettings = false }) {
                   ) : (
                     <>
                       <p className="space">
-                        Existing records stay visible. Connect to discover registered domains or resume
-                        updates.
+                        Connect with your account ID and a read-only token. Only domains registered
+                        through Cloudflare will appear. Manual entries stay on RDAP unless you link them.
                       </p>
                       <button className="primary" onClick={() => show('connect')}>
                         Connect Cloudflare
@@ -442,16 +462,24 @@ export default function DomainsView({ onClose, initialSettings = false }) {
                       <h2>Import review</h2>
                     </div>
                     <p className="space">
-                      Existing manual entries stay manual. Matching domains are skipped to prevent
-                      duplicates.
+                      Automatic import only adds new domains. Manual matches stay on RDAP until you
+                      confirm a link.
                     </p>
-                    {!!cfg.skipped?.length && (
-                      <details>
-                        <summary>Already tracked ({cfg.skipped.length})</summary>
-                        {cfg.skipped.map((d) => (
-                          <p key={d}>{d}</p>
-                        ))}
-                      </details>
+                    {matches.length > 0 && (
+                      <div className="link-options">
+                        <button disabled={busy || !!cfg.error} onClick={() => chooseMatches(false)}>
+                          Choose matches ({matches.length})
+                        </button>
+                        <button disabled={busy || !!cfg.error} onClick={() => chooseMatches(true)}>
+                          Link all ({matches.length})
+                        </button>
+                      </div>
+                    )}
+                    {cfg.skipped?.length > matches.length && (
+                      <p className="space">
+                        Other matches belong to another account or have duplicate records. These are
+                        skipped.
+                      </p>
                     )}
                     <button
                       className="primary"
@@ -504,6 +532,79 @@ export default function DomainsView({ onClose, initialSettings = false }) {
                   Add domain
                 </button>
               </form>
+            ) : dialog === 'chooseLinks' ? (
+              <>
+                <h2>Link existing domains</h2>
+                <p>
+                  Choose the records to refresh through Cloudflare. Leave others unchecked to keep manual
+                  tracking.
+                </p>
+                {matches.map((m) => (
+                  <label className="choose" key={m.id}>
+                    <input
+                      type="checkbox"
+                      checked={checked.includes(m.id)}
+                      onChange={(e) =>
+                        pick(e.target.checked ? [...checked, m.id] : checked.filter((id) => id !== m.id))
+                      }
+                    />
+                    {m.domain}
+                  </label>
+                ))}
+                <button className="primary" disabled={busy || !checked.length} onClick={confirmLinks}>
+                  Review links ({checked.length})
+                </button>
+              </>
+            ) : Array.isArray(dialog.link) ? (
+              <>
+                <h2>Link to Cloudflare?</h2>
+                <p className="space">
+                  Cloudflare will supply registration details for these records. Their IDs stay the same.
+                  You can unlink them under Registration details.
+                </p>
+                {dialog.link.map((m) => (
+                  <p key={m.id}>{m.domain}</p>
+                ))}
+                <div className="link-options">
+                  <button disabled={busy} onClick={close}>
+                    Keep manual
+                  </button>
+                  <button
+                    className="primary"
+                    disabled={busy}
+                    onClick={() =>
+                      command('link', {
+                        ids: dialog.link.map((m) => m.id),
+                        lastSync: dialog.lastSync,
+                        confirm: true,
+                      })
+                    }
+                  >
+                    Confirm links ({dialog.link.length})
+                  </button>
+                </div>
+              </>
+            ) : dialog.unlink ? (
+              <>
+                <h2>Return to manual tracking?</h2>
+                <p className="space">
+                  {dialog.unlink.domain} will use RDAP again. The record stays in place. Cloudflare
+                  renewal and transfer lock fields will be removed. Automatic import won’t relink it.
+                </p>
+                <button
+                  className="primary"
+                  disabled={busy}
+                  onClick={() =>
+                    command('unlink', {
+                      id: dialog.unlink.id,
+                      accountRef: dialog.unlink.accountRef,
+                      confirm: true,
+                    })
+                  }
+                >
+                  Confirm unlink
+                </button>
+              </>
             ) : dialog === 'review' ? (
               <>
                 <Provider cloud />
@@ -547,10 +648,32 @@ export default function DomainsView({ onClose, initialSettings = false }) {
               >
                 <Provider cloud />
                 <h2>Connect Cloudflare</h2>
-                <p>
-                  Use a token with only Registrar Domains Read for this account. Only registrations are
-                  listed. Manual entries stay on RDAP.
-                </p>
+                <ol className="setup">
+                  <li>
+                    In the{' '}
+                    <a href="https://dash.cloudflare.com/" target="_blank" rel="noopener noreferrer">
+                      Cloudflare dashboard
+                    </a>
+                    , choose your account. Press ⌘/Ctrl + K and search for{' '}
+                    <strong>Copy account ID</strong>.
+                  </li>
+                  <li>
+                    Open{' '}
+                    <a
+                      href="https://dash.cloudflare.com/profile/api-tokens"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      API Tokens
+                    </a>
+                    , choose <strong>Create Token</strong> and start from scratch.
+                  </li>
+                  <li>
+                    Choose <strong>Account → Registrar Domains → Read</strong>. Select only this account,
+                    create the token and paste it below. No DNS or write access is needed.
+                  </li>
+                </ol>
+                <p>Only Cloudflare registrations appear. Review matches before linking.</p>
                 {!window.isSecureContext && (
                   <p className="notice">
                     This connection is not secure. Use HTTPS before sending a token.

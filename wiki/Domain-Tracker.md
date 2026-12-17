@@ -8,12 +8,27 @@ Choose **Add domain** and enter a registered name such as `example.com`. IP Mana
 
 ## Optional Cloudflare Registrar
 
-**Connecting never replaces manual entries.** If you already track `example.com`, the matching registration is skipped. Its original record and RDAP refresh remain in place.
+**Connecting never replaces manual entries.** You can keep using public RDAP for every domain. Cloudflare lists only [registrations](https://developers.cloudflare.com/api/registrar/registrations/methods/list/) in the connected account. Domains that only use Cloudflare DNS will not appear.
 
-1. Open IP Manager over HTTPS. In Cloudflare, create an API token scoped to the intended account with **Registrar Domains Read** only. No DNS or write permission is needed.
-2. Open **Tools → Domains → Registrar settings**. Connect with your Cloudflare account ID and token. The server reads [registrations](https://developers.cloudflare.com/api/registrar/registrations/methods/list/) for one account. Domains that only use Cloudflare DNS are outside this list.
-3. Review new names and import the ones you want. Automatic import starts off. Enable it only if you want all new registrations added on the next scheduled sync or **Sync now**.
-4. Daily sync starts enabled. Turn it off for on-demand updates. A linked card refresh updates tracked registrations for that account without importing new names.
+### Connect once
+
+1. Open IP Manager over HTTPS and select **Tools → Domains → Registrar settings → Connect Cloudflare**. Already connected? Skip to **Review matches**.
+2. In the [Cloudflare dashboard](https://dash.cloudflare.com/), select the account containing your registrations. Press **⌘ + K** or **Ctrl + K**, search for **Copy account ID** and paste the 32-character ID into IP Manager. Use the account ID, not a zone ID.
+3. In [My Profile → API Tokens](https://dash.cloudflare.com/profile/api-tokens), select **Create Token** and start from scratch. Name it **IP Manager Registrar**. Choose an account policy with **Account → Registrar Domains → Read**. Restrict it to the selected account. No DNS, write or global API key is needed.
+4. Review the permissions, create the token and copy it directly into **API token**. Cloudflare shows it once. Select **Connect account**. Check for **Connected** and the time of the last successful sync. See [Cloudflare’s token guide](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/) if the options differ.
+
+### Review matches
+
+**Discovered** counts Cloudflare registrations in the latest successful list. **Linked** counts records managed through this connection, including retained records that have since disappeared. **Manual matches** are existing RDAP records eligible for linking. **New domains** have no local record. Ambiguous duplicates and matches owned by another connection are skipped.
+
+- Select **Choose matches** for a subset or **Link all** to preselect every match. Select **Review links**, check the names and choose **Confirm links**. **Keep manual** cancels the change. If the list changes while you review it, refresh and select again.
+- To undo a link, open **Domain Tracker → Registration details → Unlink from Cloudflare → Confirm unlink**. The record keeps its ID and returns to public RDAP. Renewal and lock fields are removed. This works even after disconnecting.
+- Select **Review new domains** to import new names. Automatic import starts off. Enabling it adds new registrations on the next scheduled sync or **Sync now**. It never takes over a manual entry, even after unlinking.
+- Daily sync starts enabled. Turn it off for on-demand updates. Refreshing a linked card updates tracked registrations without importing new ones.
+
+### If Cloudflare is unavailable
+
+A failed account sync triggers background RDAP checks for linked records. An individual refresh can also fall back to RDAP. A warning flags cached renewal and transfer lock data. If RDAP cannot supply an expiry, the last known date stays visible. Check the registrar directly before making a renewal decision. The next successful sync restores Cloudflare data. Disconnecting pauses Cloudflare updates. Unlink a domain to resume independent daily RDAP checks.
 
 Cloudflare supplies registration dates, expiry, auto-renewal and transfer lock where available. IP Manager also asks RDAP for nameservers in the background. Missing nameservers do not prevent expiry tracking. No action changes DNS or renews, transfers or cancels a registration.
 

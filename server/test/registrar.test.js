@@ -103,3 +103,74 @@ test('tokens are encrypted with a separate owner-only key and bound to the accou
   assert.throws(() => cf.open(key, 'another', encrypted));
   assert.throws(() => cf.open(key, account, encrypted.slice(4)));
 });
+
+const cfg = { items, lastSync: 'snapshot', owner: 'account' };
+test('linking all 17 matches preserves IDs, spelling, local fields and unselected entries', () => {
+  const rows = Array.from({ length: 17 }, (_, i) => ({
+    ...manual,
+    id: String(i),
+    domain: 'Site' + i + '.example',
+    note: 'local',
+  }));
+  const snapshot = {
+    ...cfg,
+    items: rows.map((r) => ({ domain: r.domain.toLowerCase(), locked: true })),
+  };
+  const ids = cf.matches(rows, snapshot.items).map((m) => m.id);
+  assert.equal(ids.length, 17);
+  const subset = cf.link(rows, snapshot, [ids[0]], cfg.lastSync);
+  assert.deepEqual(subset.slice(1), rows.slice(1));
+  const linked = cf.link(rows, snapshot, ids, cfg.lastSync);
+  assert.deepEqual(
+    linked.map((r) => r.id),
+    ids,
+  );
+  for (const [i, r] of linked.entries()) {
+    assert.equal(r.source, 'cloudflare');
+    assert.equal(r.domain, rows[i].domain);
+    assert.equal(r.note, 'local');
+    assert.equal(r.locked, true);
+  }
+});
+test('rejected bulk links cannot change unrelated, ambiguous or stale rows', () => {
+  for (const ids of [[], ['old', 'gone'], ['old', 'old'], null])
+    assert.throws(() => cf.link([manual], cfg, ids, cfg.lastSync));
+  assert.throws(() => cf.link([manual], cfg, ['old'], 'stale'));
+  assert.throws(() => cf.link([manual], { ...cfg, error: 'offline' }, ['old'], cfg.lastSync));
+  assert.deepEqual(cf.matches([manual, { ...manual, id: 'other', domain: 'site.example.' }], items), []);
+  assert.deepEqual(cf.matches([{ ...manual, source: 'cloudflare', accountRef: 'other' }], items), []);
+});
+test('unlink clears provider flags and automatic import never takes the record back', () => {
+  const linked = cf.link([manual], cfg, ['old'], cfg.lastSync)[0];
+  const row = cf.unlink({ ...linked, locked: true, autoRenew: false, fallback: true });
+  for (const field of ['source', 'locked', 'autoRenew', 'fallback', 'accountRef'])
+    assert.ok(!(field in row));
+  assert.deepEqual(cf.merge([row], items, cfg.owner, selected, 'later')[0], row);
+});
+test('fallback preserves missing dates, lock and last-known data and clears on recovery', () => {
+  const row = { ...cf.link([manual], cfg, ['old'], cfg.lastSync)[0], expiry: 'prior', locked: true };
+  const cached = cf.fallbackData(row, null);
+  assert.equal(cached.expiry, 'prior');
+  assert.match(cached.error, /unavailable/);
+  assert.equal(cf.fallbackData(row, { expiry: null }).expiry, 'prior');
+  const fresh = cf.fallbackData(row, { expiry: 'new', lastChecked: 'now' });
+  assert.equal(fresh.expiry, 'new');
+  assert.equal(fresh.locked, true);
+  assert.equal(fresh.fallback, true);
+  const fixed = cf.merge(
+    [fresh],
+    [{ ...items[0], expiry: 'returned' }],
+    cfg.owner,
+    new Set(),
+    'later',
+  )[0];
+  assert.equal(fixed.fallback, false);
+  assert.equal(fixed.error, null);
+  assert.equal(fixed.expiry, 'returned');
+});
+test('sync retains the previous expiry until RDAP can fill a missing Cloudflare date', () => {
+  const linked = { ...manual, source: 'cloudflare', accountRef: 'one', expiry: 'previous' };
+  const row = cf.merge([linked], [{ ...items[0], expiry: null }], 'one', new Set(), 'later')[0];
+  assert.equal(row.expiry, 'previous');
+  assert.match(row.error, /no expiry/);
+});

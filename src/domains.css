@@ -572,7 +572,7 @@
   grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
 }
 .domain-app .metrics {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   overflow-wrap: anywhere;
 }
 .domain-app .shade label {
@@ -631,4 +631,37 @@
 .domain-app details summary {
   color: var(--accent);
   cursor: pointer;
+}
+
+.domain-app .link-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0;
+}
+.domain-app .setup {
+  padding-left: 1.3rem;
+  list-style: decimal;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.domain-app .setup li,
+.domain-app details button {
+  margin: 10px 0;
+}
+.domain-app .setup a {
+  text-decoration: underline;
+  color: var(--accent);
+}
+.domain-app .shade p {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 960px) {
+  .domain-app .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 16px;
+  }
+  .domain-app .metrics div:nth-child(3) {
+    border: 0;
+  }
 }
