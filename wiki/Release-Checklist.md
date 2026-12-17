@@ -92,3 +92,9 @@ The failure is not asking you to regenerate a file. It is the prompt to decide, 
 **Validate a new test by breaking the thing it guards.** A test that passes against correct code proves nothing until it has been seen to fail against incorrect code. Several tests written for this project passed for the wrong reason until they were checked this way — one of them because a sort order happened to produce the right answer.
 
 **A find-and-replace that matches nothing does nothing, silently.** Two releases shipped with no notes because of exactly that. Assert the anchor exists before replacing it.
+
+## Registrar regression checks
+
+Use an isolated database with simulated RDAP and Cloudflare responses. Add a manual domain, then connect an account containing that name. Verify that review, automatic import, disconnect and reconnect preserve the manual ID and source. Check that the token never appears in responses and that API keys cannot change settings. Test list, add, refresh and delete from the iOS client. Record the client build and any limits on live testing.
+
+Update both ROADMAP.md and IP_Manager_Roadmap.docx. Verify the three newest releases on GitHub and the marketing site.

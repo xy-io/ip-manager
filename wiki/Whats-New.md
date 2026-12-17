@@ -4,6 +4,14 @@ For the full release history see the [CHANGELOG](https://github.com/xy-io/ip-man
 
 ---
 
+## v2.21.0 — Optional Cloudflare Registrar
+
+Open **Tools → Domains → Registrar settings** to connect Cloudflare with a read-only token. Review new domains before importing them, or turn on automatic import. Matching manual entries stay on RDAP. Disconnecting keeps your tracked domains.
+
+Filter by expiry or source and check renewal and transfer lock status.
+
+---
+
 ## v2.20.0 — Dashboard and discovery
 
 Pin favourite addresses, save filtered views and review inventory edits from the past 24 hours. **Needs attention** flags unreachable devices, possible address conflicts and mismatches between Proxmox and ping. Choose light, dark or system appearance. Schedule maintenance to end automatically or leave it open until you clear it.

@@ -151,6 +151,9 @@ function HelpModal({ onClose }) {
           <li>Clear the selection</li>
         </ul>
 
+        <H3>Domain Tracker</H3>
+        <P>Open Tools → Domains to track expiry with free RDAP lookups. Registrar settings lets you connect Cloudflare and review new registrations before importing them. Existing manual entries stay on RDAP.</P>
+
         <H3>Searching & filtering</H3>
         <P>Search by name, hostname, IP, MAC, service, location or tag. In All devices you can also search by source. Press <Kbd>/</Kbd> from anywhere to jump to it. Press <Kbd>Esc</Kbd> to clear.</P>
         <P>Select a dashboard count to filter managed devices by status. Select it again to clear it. The browser remembers your filters and Cards or Table preference.</P>

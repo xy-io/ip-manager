@@ -1,10 +1,10 @@
 # IP Address Manager roadmap
 
-**Current release [v2.20.0](https://github.com/xy-io/ip-manager/releases/tag/v2.20.0)** · Updated 17 December 2026
+**Current release [v2.21.0](https://github.com/xy-io/ip-manager/releases/tag/v2.21.0)** · Updated 17 December 2026
 
-Pin favourite addresses, save filtered views and review inventory edits from the past 24 hours. **Needs attention** flags unreachable devices, possible address conflicts and mismatches between Proxmox and ping. Choose light, dark or system appearance. Schedule maintenance to end automatically or leave it open until you clear it.
+Open **Tools → Domains → Registrar settings** to connect Cloudflare with a read-only token. Review new domains before importing them, or turn on automatic import. Matching manual entries stay on RDAP. Disconnecting keeps your tracked domains.
 
-The [dashboard](./wiki/All-Devices.md) keeps the existing managed cards. Discovery now retains the last complete scan across restarts, shows scan timing and flags stale data. All devices includes source filters and separate reachability and VM information.
+See the [Domain Tracker guide](./wiki/Domain-Tracker.md) for setup, sync behaviour and recovery. Further registrar integrations are under consideration.
 
 ## Proposed releases
 
@@ -12,10 +12,10 @@ Targets may change. No release dates are set.
 
 | Target | Focus | What users should see |
 | --- | --- | --- |
-| **v2.21.0** | Network Watch phase 2 | Optional alerts tailored to each device |
-| **v2.22.0** | Network Watch phase 3 | One incident for a shared outage, with affected devices listed |
+| **v2.22.0** | Network Watch phase 2 | Optional alerts tailored to each device |
+| **v2.23.0** | Network Watch phase 3 | One incident for a shared outage, with affected devices listed |
 
-### v2.21.0 — Optional Network Watch alerts
+### v2.22.0 — Optional Network Watch alerts
 
 [Network Watch](./wiki/Network-Watch.md) has recorded device history since v2.11.0. Adding a discovered device to inventory shipped in v2.15.0. The next step is to let users decide which changes warrant a notification.
 
@@ -23,7 +23,7 @@ Targets may change. No release dates are set.
 - Set expectations per device — always on, intermittent or ignored. Respect maintenance mode and allow a configurable number of consecutive failed checks before alerting.
 - Offer severity levels, per-device notification preferences and a daily summary.
 
-### v2.22.0 — Group related outages
+### v2.23.0 — Group related outages
 
 - Use topology dependencies to identify a likely common cause. If a switch goes offline, send one incident listing the affected devices and suppress duplicate alerts for that outage.
 - Explore using device history to distinguish an unusual outage from a laptop's normal absence.
@@ -57,6 +57,7 @@ See the [changelog](./CHANGELOG.md) for full release notes.
 
 | Version | Feature |
 |---------|---------|
+| v2.21.0 | Optional Cloudflare Registrar, selective or automatic import and independent manual RDAP tracking |
 | v2.20.0 | Dashboard themes, attention panel, saved views, favourite addresses, recent edits, timed maintenance, discovery snapshots and source filters |
 | v2.19.0 | [All devices](./wiki/All-Devices.md), dashboard status filters, remembered layout and filters, bulk tag removal |
 | v2.18.1 | Safer saves across web and iOS |

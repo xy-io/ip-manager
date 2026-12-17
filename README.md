@@ -48,6 +48,14 @@ You can paste your full network address (e.g. `192.168.0.0` or `172.16.0.0`) and
 
 ## Latest releases
 
+### v2.21.0 — Optional Cloudflare Registrar
+
+Open **Tools → Domains → Registrar settings** to connect Cloudflare with a read-only token. Review new domains before importing them, or turn on automatic import. Matching manual entries stay on RDAP. Disconnecting keeps your tracked domains.
+
+[Setup guide](./wiki/Domain-Tracker.md) · [Light mode](./marketing/screenshots/domains-v2.21.png) · [Dark mode](./marketing/screenshots/domains-dark-v2.21.png)
+
+---
+
 ### v2.20.0 — Dashboard and discovery
 
 Pin favourite addresses, save filtered views and review inventory edits from the past 24 hours. **Needs attention** flags unreachable devices, possible address conflicts and mismatches between Proxmox and ping. Choose light, dark or system appearance. Schedule maintenance to end automatically or leave it open until you clear it.
@@ -57,12 +65,6 @@ Pin favourite addresses, save filtered views and review inventory edits from the
 ### v2.19.0 — All devices and dashboard filters
 
 Switch from Inventory to All devices to see managed entries alongside recent discovery results and configured DHCP leases. Filter the dashboard by status, add or remove tags in bulk and see when entries changed.
-
----
-
-### v2.18.1 — Safer saves across web and iOS
-
-The browser checks for updates every ten seconds while idle. It merges separate edits and asks you to choose when the same field changes. Failed saves stay visible with a retry action. Bulk releases are scoped to the selected network and require confirmation.
 
 ---
 

@@ -345,7 +345,7 @@
 
 <!-- WHAT'S NEW BANNER -->
 <div class="whats-new-bar">
-  <strong>v2.20.0</strong> — Review devices that need attention and save your favourite views.
+  <strong>v2.21.0</strong> — Track expiry with manual lookups or connect Cloudflare Registrar.
   <a href="#changelog">See what's new →</a>
 </div>
 
@@ -503,7 +503,7 @@
       <div class="feat-card">
         <div class="feat-icon teal">🌐</div>
         <h3>Domain Tracker</h3>
-        <p>Track registrations alongside your IP entries. RDAP lookups fetch registrar, expiry and nameserver details where the registry provides them, with colour-coded expiry badges and daily refresh. No lookup API key required.</p>
+        <p>Check expiry with free manual RDAP lookups. Optionally connect Cloudflare Registrar to review new domains or import them automatically. Existing manual entries stay on RDAP. <a href="screenshots/domains-v2.21.png">Light preview</a> · <a href="screenshots/domains-dark-v2.21.png">Dark preview</a></p>
       </div>
 
       <div class="feat-card">
@@ -689,8 +689,8 @@
       <div class="integ-card">
         <div class="integ-icon" style="background:rgba(14,165,233,.12)">🌍</div>
         <div>
-          <h3>IANA RDAP (Domain Tracker)</h3>
-          <p>IANA bootstrap data directs lookups to the appropriate RDAP registry. No API key is needed; available fields, domain coverage and rate limits depend on the registry.</p>
+          <h3>RDAP and Cloudflare Registrar</h3>
+          <p>Manual checks use public registry data without a key. A read-only Cloudflare token adds registration expiry, auto-renewal and transfer lock status. No DNS access required.</p>
         </div>
       </div>
 
@@ -719,9 +719,9 @@
 
       <div style="background:var(--slate-900);border:1px solid rgba(16,185,129,.3);border-radius:14px;padding:1.5rem;">
         <div style="font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--emerald);margin-bottom:.6rem">Latest release</div>
-        <div style="font-size:1.6rem;font-weight:800;color:#fff;margin-bottom:.35rem;">v2.20.0</div>
-        <div style="font-size:.85rem;font-weight:600;color:#e2e8f0;margin-bottom:.5rem;">Dashboard and discovery</div>
-        <p style="font-size:.78rem;color:var(--slate-300);line-height:1.6;margin-bottom:1.1rem;">Pin key addresses, review recent edits and investigate possible IP conflicts. View the last complete discovery scan after a restart and choose when maintenance should end.</p>
+        <div style="font-size:1.6rem;font-weight:800;color:#fff;margin-bottom:.35rem;">v2.21.0</div>
+        <div style="font-size:.85rem;font-weight:600;color:#e2e8f0;margin-bottom:.5rem;">Optional Cloudflare Registrar</div>
+        <p style="font-size:.78rem;color:var(--slate-300);line-height:1.6;margin-bottom:1.1rem;">Review new registrations before import. Filter by expiry or source and check renewal settings. Manual lookups still work without a token.</p>
         <a href="https://github.com/xy-io/ip-manager/releases/latest" target="_blank" rel="noopener"
            style="display:inline-flex;align-items:center;gap:.4rem;font-size:.8rem;font-weight:600;color:var(--emerald);text-decoration:none;">
           View release notes
@@ -735,11 +735,11 @@
           <ul style="list-style:none;display:flex;flex-direction:column;gap:.55rem;">
             <li style="display:flex;align-items:center;gap:.6rem;font-size:.8rem;color:var(--slate-300);">
               <span style="width:6px;height:6px;border-radius:50%;background:var(--emerald);flex-shrink:0"></span>
-              <span><strong style="color:#e2e8f0">v2.19.0</strong> — All devices and dashboard filters</span>
+              <span><strong style="color:#e2e8f0">v2.20.0</strong> — Dashboard and discovery</span>
             </li>
             <li style="display:flex;align-items:center;gap:.6rem;font-size:.8rem;color:var(--slate-300);">
               <span style="width:6px;height:6px;border-radius:50%;background:var(--emerald);flex-shrink:0"></span>
-              <span><strong style="color:#e2e8f0">v2.18.1</strong> — Safer saves across web and iOS</span>
+              <span><strong style="color:#e2e8f0">v2.19.0</strong> — All devices and dashboard filters</span>
             </li>
           </ul>
         </div>
@@ -830,7 +830,7 @@
 </section>
 
 <footer>
-  <p>IP Manager v2.20.0 · Built for home labs · <span>PolyForm Noncommercial License</span></p>
+  <p>IP Manager v2.21.0 · Built for home labs · <span>PolyForm Noncommercial License</span></p>
   <p><a href="privacy.html" style="color:#6ee7b7">iPhone &amp; iPad app privacy policy</a></p>
 </footer>
 

@@ -10,6 +10,8 @@
 const crypto = require('crypto');
 const http = require('http');
 const https = require('https');
+const { db, DB_PATH } = require('../lib/db');
+const cf = require('../lib/registrar');
 const { getDomains, saveDomains } = require('../lib/domainStore');
 
 module.exports = function registerDomainRoutes(app, deps) {
@@ -22,20 +24,25 @@ module.exports = function registerDomainRoutes(app, deps) {
   async function getRdapEndpoint(domain) {
     // Fetch IANA RDAP bootstrap data if cache is >24h old
     const now = Date.now();
-    if (!rdapBootstrap || (now - rdapBootstrap.fetchedAt) > 24 * 60 * 60 * 1000) {
+    if (!rdapBootstrap || now - rdapBootstrap.fetchedAt > 24 * 60 * 60 * 1000) {
       try {
         const data = await new Promise((resolve, reject) => {
-          https.get('https://data.iana.org/rdap/dns.json', (res) => {
-            let body = '';
-            res.on('data', chunk => body += chunk);
-            res.on('end', () => {
-              try {
-                resolve(JSON.parse(body));
-              } catch (e) {
-                reject(e);
-              }
-            });
-          }).on('error', reject);
+          https
+            .get('https://data.iana.org/rdap/dns.json', (res) => {
+              let body = '';
+              res.on('data', (chunk) => (body += chunk));
+              res.on('end', () => {
+                try {
+                  resolve(JSON.parse(body));
+                } catch (e) {
+                  reject(e);
+                }
+              });
+            })
+            .setTimeout(10000, function () {
+              this.destroy(new Error('RDAP timeout'));
+            })
+            .on('error', reject);
         });
         rdapBootstrap = { services: data.services || [], fetchedAt: now };
       } catch (err) {
@@ -63,35 +70,40 @@ module.exports = function registerDomainRoutes(app, deps) {
     return new Promise((resolve, reject) => {
       if (maxRedirects <= 0) return reject(new Error('Too many redirects'));
       const lib = url.startsWith('http://') ? http : https;
-      lib.get(url, { headers: { 'Accept': 'application/rdap+json, application/json' } }, (res) => {
-        // Follow redirects
-        if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
-          res.resume();
-          const redirectUrl = res.headers.location.startsWith('http')
-            ? res.headers.location
-            : new URL(res.headers.location, url).href;
-          return resolve(rdapFetch(redirectUrl, maxRedirects - 1));
-        }
-        if (res.statusCode === 404) {
-          res.resume();
-          return reject(new Error(`Domain not found in registry (404)`));
-        }
-        if (res.statusCode !== 200) {
-          res.resume();
-          return reject(new Error(`HTTP ${res.statusCode} from RDAP server`));
-        }
-        let body = '';
-        res.on('data', chunk => body += chunk);
-        res.on('end', () => {
-          const trimmed = body.trim();
-          if (!trimmed) return reject(new Error('Empty response from RDAP server'));
-          try {
-            resolve(JSON.parse(trimmed));
-          } catch (e) {
-            reject(new Error('Invalid JSON from RDAP server'));
+      lib
+        .get(url, { headers: { Accept: 'application/rdap+json, application/json' } }, (res) => {
+          // Follow redirects
+          if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
+            res.resume();
+            const redirectUrl = res.headers.location.startsWith('http')
+              ? res.headers.location
+              : new URL(res.headers.location, url).href;
+            return resolve(rdapFetch(redirectUrl, maxRedirects - 1));
           }
-        });
-      }).on('error', reject);
+          if (res.statusCode === 404) {
+            res.resume();
+            return reject(new Error(`Domain not found in registry (404)`));
+          }
+          if (res.statusCode !== 200) {
+            res.resume();
+            return reject(new Error(`HTTP ${res.statusCode} from RDAP server`));
+          }
+          let body = '';
+          res.on('data', (chunk) => (body += chunk));
+          res.on('end', () => {
+            const trimmed = body.trim();
+            if (!trimmed) return reject(new Error('Empty response from RDAP server'));
+            try {
+              resolve(JSON.parse(trimmed));
+            } catch (e) {
+              reject(new Error('Invalid JSON from RDAP server'));
+            }
+          });
+        })
+        .setTimeout(10000, function () {
+          this.destroy(new Error('RDAP timeout'));
+        })
+        .on('error', reject);
     });
   }
 
@@ -111,29 +123,29 @@ module.exports = function registerDomainRoutes(app, deps) {
       let status = [];
 
       if (data.events) {
-        const expiryEvent = data.events.find(e => e.eventAction === 'expiration');
+        const expiryEvent = data.events.find((e) => e.eventAction === 'expiration');
         if (expiryEvent && expiryEvent.eventDate) expiry = expiryEvent.eventDate;
 
-        const regEvent = data.events.find(e => e.eventAction === 'registration');
+        const regEvent = data.events.find((e) => e.eventAction === 'registration');
         if (regEvent && regEvent.eventDate) registered = regEvent.eventDate;
       }
 
       if (data.nameservers) {
         // Normalize to lowercase
         nameservers = data.nameservers
-          .map(ns => (ns.ldhName || ns.unicodeName || '').toLowerCase())
+          .map((ns) => (ns.ldhName || ns.unicodeName || '').toLowerCase())
           .filter(Boolean);
       }
 
       if (data.entities) {
-        const registrarEntity = data.entities.find(e => e.roles && e.roles.includes('registrar'));
+        const registrarEntity = data.entities.find((e) => e.roles && e.roles.includes('registrar'));
         if (registrarEntity) {
           // Parse vcardArray for human-readable name (fn) and URL first
           if (registrarEntity.vcardArray && Array.isArray(registrarEntity.vcardArray[1])) {
             const vcard = registrarEntity.vcardArray[1];
-            const fnEntry = vcard.find(item => Array.isArray(item) && item[0] === 'fn');
+            const fnEntry = vcard.find((item) => Array.isArray(item) && item[0] === 'fn');
             if (fnEntry && fnEntry[3]) registrar = fnEntry[3];
-            const urlEntry = vcard.find(item => Array.isArray(item) && item[0] === 'url');
+            const urlEntry = vcard.find((item) => Array.isArray(item) && item[0] === 'url');
             if (urlEntry && urlEntry[3]) registrarUrl = urlEntry[3];
           }
           // Fall back to legalName, then handle (which may be a numeric IANA ID)
@@ -164,6 +176,153 @@ module.exports = function registerDomainRoutes(app, deps) {
     }
   }
 
+  const keyPath = DB_PATH + '.registrar-key';
+  const config = () => dbGet('registrar_cloudflare');
+  const ownerOf = (account) => crypto.createHash('sha256').update(account).digest('hex');
+  const owns = (row, cfg) => row.source === 'cloudflare' && !!cfg && row.accountRef === cfg.owner;
+  let syncing = false;
+
+  function publicState() {
+    const cfg = config();
+    if (!cfg) return { connected: false, pending: [], syncing };
+    const rows = getDomains();
+    const names = new Set(rows.map((row) => cf.canonical(row.domain)));
+    const otherNames = new Set(
+      rows.filter((row) => !owns(row, cfg)).map((row) => cf.canonical(row.domain)),
+    );
+    const pending = cfg.items.filter((item) => !names.has(item.domain));
+    return {
+      connected: true,
+      suffix: cfg.account.slice(-4),
+      daily: cfg.daily,
+      auto: cfg.auto,
+      lastSync: cfg.lastSync,
+      error: cfg.error,
+      syncing,
+      enriching,
+      linked: rows.filter((row) => owns(row, cfg)).map((row) => row.id),
+      tracked: rows.filter((row) => owns(row, cfg)).length,
+      skipped: cfg.items.filter((item) => otherNames.has(item.domain)).map((i) => i.domain),
+      pending: pending.map((i) => i.domain),
+    };
+  }
+
+  const store = db.transaction((cfg, selected) => {
+    const rows = cf.merge(getDomains(), cfg.items, cfg.owner, selected, cfg.lastSync);
+    saveDomains(rows);
+    dbSet('registrar_cloudflare', cfg);
+  });
+
+  // RDAP can supply nameservers without granting access to the user's DNS zones.
+  // Reload before each write so a slow lookup cannot undo an edit or deletion.
+  async function nameservers(owner) {
+    for (const row of getDomains().filter((r) => r.accountRef === owner && r.source === 'cloudflare')) {
+      if (config()?.owner !== owner) break;
+      try {
+        const lookup = await rdapLookup(row.domain);
+        if (config()?.owner !== owner) break;
+        if (lookup.nameservers.length)
+          saveDomains(
+            getDomains().map((r) => (r.id === row.id ? { ...r, nameservers: lookup.nameservers } : r)),
+          );
+      } catch {
+        /* Registration data remains useful when RDAP is unavailable. */
+      }
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  }
+
+  let enriching = false;
+  let queuedOwner;
+  function enrich(owner) {
+    if (enriching) {
+      queuedOwner = owner;
+      return;
+    }
+    enriching = true;
+    nameservers(owner)
+      .catch(() => console.warn('[domains] Nameserver refresh unavailable'))
+      .finally(() => {
+        enriching = false;
+        if (queuedOwner) {
+          const next = queuedOwner;
+          queuedOwner = null;
+          enrich(next);
+        }
+      });
+  }
+
+  async function sync(credentials, refreshOnly = false) {
+    if (syncing) throw cf.failure('A registrar sync is in progress.');
+    const old = config();
+    if (credentials && old) throw cf.failure('Disconnect the existing account first.');
+    if (!credentials && !old) throw cf.failure('Reconnect Cloudflare to update linked domains.');
+    syncing = true;
+    try {
+      const account = credentials ? credentials.account : old.account;
+      const token = credentials ? credentials.token : cf.open(keyPath, account, old.secret);
+      const items = await cf.registrations(account, token);
+      const cfg = {
+        ...(old || {
+          account,
+          secret: cf.seal(keyPath, account, token),
+          owner: ownerOf(account),
+          daily: true,
+          auto: false,
+        }),
+        items,
+        lastSync: new Date().toISOString(),
+        error: null,
+      };
+      const selected = cfg.auto && !refreshOnly ? new Set(items.map((i) => i.domain)) : new Set();
+      store(cfg, selected);
+      enrich(cfg.owner);
+    } catch (err) {
+      const message =
+        err.publicMessage || 'Registrar unavailable. Check connectivity and reconnect if needed.';
+      if (old) dbSet('registrar_cloudflare', { ...old, error: message });
+      throw cf.failure(message);
+    } finally {
+      syncing = false;
+    }
+  }
+
+  app.get('/api/registrar/cloudflare', requireAuth, (req, res) => {
+    if (req.apiKey) return res.sendStatus(403);
+    res.json(publicState());
+  });
+  app.post('/api/registrar/cloudflare', requireAuth, async (req, res) => {
+    if (req.apiKey) return res.sendStatus(403);
+    if (!req.is('application/json')) return res.sendStatus(415);
+    if (syncing) return res.status(409).json({ error: 'Sync in progress. Please retry.' });
+    const cfg = config();
+    const { action, account, token, domains, daily, auto } = req.body || {};
+    try {
+      if (action === 'connect') {
+        if (typeof account !== 'string') throw cf.failure('Account ID required.');
+        await sync({ account: account.toLowerCase(), token });
+      } else if (!cfg) throw cf.failure('Cloudflare is disconnected.');
+      else if (action === 'disconnect') dbSet('registrar_cloudflare', null);
+      else if (action === 'sync') await sync();
+      else if (action === 'preferences' && typeof auto === 'boolean' && typeof daily === 'boolean') {
+        dbSet('registrar_cloudflare', { ...cfg, auto, daily });
+      } else if (action === 'import' && Array.isArray(domains)) {
+        if (
+          cfg.error ||
+          !domains.length ||
+          domains.some((name) => !cfg.items.some((i) => i.domain === name))
+        ) {
+          throw cf.failure('Refresh the registration list before importing.');
+        }
+        store(cfg, new Set(domains));
+        enrich(cfg.owner);
+      } else throw cf.failure('Invalid registrar action.');
+      res.json(publicState());
+    } catch (err) {
+      res.status(400).json({ error: err.publicMessage || 'Could not update registrar settings.' });
+    }
+  });
+
   // Domain storage helpers
   // API endpoints for domains
   app.get('/api/domains', requireAuth, (req, res) => {
@@ -175,11 +334,16 @@ module.exports = function registerDomainRoutes(app, deps) {
     const { domain } = req.body || {};
 
     // Basic domain validation
-    if (!domain || typeof domain !== 'string' || !/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z]{2,}$/i.test(domain)) {
+    if (
+      !domain ||
+      typeof domain !== 'string' ||
+      !/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z]{2,}$/i.test(
+        domain,
+      )
+    ) {
       return res.status(400).json({ error: 'Invalid domain format' });
     }
 
-    const domains = getDomains();
     const id = crypto.randomUUID();
     let entry = { id, domain: domain.toLowerCase(), error: null };
     let errorFlag = false;
@@ -202,6 +366,10 @@ module.exports = function registerDomainRoutes(app, deps) {
       };
     }
 
+    const domains = getDomains();
+    if (domains.some((d) => cf.canonical(d.domain) === cf.canonical(domain))) {
+      return res.status(409).json({ error: 'This domain is already tracked.' });
+    }
     domains.push(entry);
     saveDomains(domains);
     res.json({ ...entry, errorFlag });
@@ -210,7 +378,7 @@ module.exports = function registerDomainRoutes(app, deps) {
   app.delete('/api/domains/:id', requireAuth, (req, res) => {
     const { id } = req.params;
     let domains = getDomains();
-    domains = domains.filter(d => d.id !== id);
+    domains = domains.filter((d) => d.id !== id);
     saveDomains(domains);
     res.json({ ok: true });
   });
@@ -218,51 +386,51 @@ module.exports = function registerDomainRoutes(app, deps) {
   app.post('/api/domains/:id/refresh', requireAuth, async (req, res) => {
     const { id } = req.params;
     let domains = getDomains();
-    const index = domains.findIndex(d => d.id === id);
+    const index = domains.findIndex((d) => d.id === id);
 
     if (index === -1) {
       return res.status(404).json({ error: 'Domain not found' });
     }
 
     const entry = domains[index];
-
-    try {
-      const result = await rdapLookup(entry.domain);
-      domains[index] = { ...entry, ...result, error: null };
-    } catch (err) {
-      domains[index] = {
-        ...entry,
-        lastChecked: new Date().toISOString(),
-        error: err.message,
-      };
-    }
-
-    saveDomains(domains);
-    res.json(domains[index]);
+    if (entry.source === 'cloudflare') {
+      if (!owns(entry, config()))
+        return res.status(409).json({ error: 'Reconnect the original Cloudflare account.' });
+      try {
+        await sync(null, true);
+      } catch (err) {
+        return res.status(502).json({ error: err.publicMessage || 'Sync failed.' });
+      }
+    } else await refreshManual(entry);
+    const current = getDomains().find((d) => d.id === id);
+    if (!current) return res.status(404).json({ error: 'Domain removed' });
+    res.json(current);
   });
 
-  // Daily auto-refresh of domains
-  async function refreshDomainsCache() {
-    const domains = getDomains();
-    console.log(`[domains] Starting auto-refresh of ${domains.length} domain(s)...`);
-
-    for (let i = 0; i < domains.length; i++) {
-      const entry = domains[i];
-      try {
-        const result = await rdapLookup(entry.domain);
-        domains[i] = { ...entry, ...result, error: null };
-      } catch (err) {
-        domains[i] = {
-          ...entry,
-          lastChecked: new Date().toISOString(),
-          error: err.message,
-        };
-      }
-      // Small delay to avoid hammering the RDAP server
-      await new Promise(resolve => setTimeout(resolve, 500));
+  async function refreshManual(entry) {
+    let change;
+    try {
+      change = { ...(await rdapLookup(entry.domain)), error: null };
+    } catch (err) {
+      change = { lastChecked: new Date().toISOString(), error: err.message };
     }
+    saveDomains(getDomains().map((row) => (row.id === entry.id ? { ...row, ...change } : row)));
+  }
 
-    saveDomains(domains);
+  async function refreshDomainsCache() {
+    const registrarRefresh =
+      config()?.daily && !syncing
+        ? sync().catch(() =>
+            console.warn('[domains] Registrar sync failed. Retaining last known details.'),
+          )
+        : null;
+    for (const entry of getDomains()) {
+      if (entry.source === 'cloudflare') continue;
+      await refreshManual(entry);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    await registrarRefresh;
+    const domains = getDomains();
 
     // Alert once per refresh cycle for anything expiring within 30 days. The
     // cycle runs daily, so this is a daily reminder rather than a per-poll spam.

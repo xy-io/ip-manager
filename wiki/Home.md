@@ -2,7 +2,7 @@
 
 A clean, fast web app for managing your home network's IP addresses — built to replace the spreadsheet you've been using for years.
 
-Documentation updated for **v2.20.0**. Deploy it as a lightweight LXC container on Proxmox to track your inventory, reachability, services and dependencies.
+Documentation updated for **v2.21.0**. Deploy it as a lightweight LXC container on Proxmox to track your inventory, reachability, services and dependencies.
 
 ---
 
@@ -17,7 +17,7 @@ Documentation updated for **v2.20.0**. Deploy it as a lightweight LXC container 
 | 🔎 [Dashboard and All devices](All-Devices) | Review alerts, pin favourites, save views and compare discovery sources |
 | 📥 [Importing Devices](Importing-Devices) | ARP scan, Proxmox import, CSV/Excel |
 | 💙 [Service Health Checks](Service-Health-Checks) | HTTP/HTTPS probes per device |
-| 🌐 [Domain Tracker](Domain-Tracker) | Track domain expiry via RDAP |
+| 🌐 [Domain Tracker](Domain-Tracker) | Track expiry via RDAP or optional Cloudflare Registrar |
 | 🔌 [API](API) | Named API keys and the full endpoint reference |
 | 📱 [iOS Client Handover](iOS-Client-Handover) | Everything a native client needs, since v2.3.0 |
 | 🏠 [Home Assistant API](Home-Assistant-API) | Pull network data into Home Assistant |
@@ -42,7 +42,7 @@ Documentation updated for **v2.20.0**. Deploy it as a lightweight LXC container 
 - **ARP scan & discovery** — sweep a reachable local subnet for responding devices
 - **Proxmox integration** — import VMs and LXC containers directly from the API, with scheduled background sync
 - **DNS reverse lookup** — PTR records resolved against your own DNS server (Pi-hole, Unbound, etc.)
-- **Domain Tracker** — retrieve registry-provided domain details via RDAP without a lookup API key; coverage depends on the registry
+- **Domain Tracker** — retrieve registry-provided domain details via RDAP without a lookup API key; optionally import Cloudflare registrations
 - **Multi-network / VLAN** — manage multiple subnets independently, switch between them instantly
 - **500+ service icons** — automatic logos for Home Assistant, Proxmox, Sonarr, Pi-hole, and many more
 - **Import & export** — CSV/Excel import with column mapping; export to formatted .xlsx

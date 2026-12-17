@@ -6,7 +6,7 @@ Two complementary suites: **unit tests** catch broken logic, **smoke tests** cat
 
 ## Unit tests
 
-In **v2.20.0**, `npm test` covers server logic, dashboard behaviour, maintenance expiry and release documentation. Node's built-in test runner is used, so there is no framework and no extra dependency.
+In **v2.21.0**, `npm test` covers registrar pagination, credential encryption, manual entry preservation, server logic, dashboard behaviour, maintenance expiry and release documentation. Node's built-in test runner is used, so there is no framework and no extra dependency.
 
 ```bash
 cd /opt/ip-manager
@@ -168,3 +168,7 @@ Worth being clear about what a clean run does **not** prove:
 - If the run is interrupted part-way through the API-key group, a key labelled `smoke-test-read` or `smoke-test-write` may be left behind. Delete it in **Settings → API Keys**.
 
 It is a fast way to catch broken plumbing, not a substitute for trying the app.
+
+## Registrar regression checks
+
+Use an isolated database with simulated RDAP and Cloudflare responses. Add a manual domain, then connect an account containing that name. Verify that review, automatic import, disconnect and reconnect preserve the manual ID and source. Check that the token never appears in responses and that API keys cannot change settings. Test list, add, refresh and delete from the iOS client. Record the client build and any limits on live testing.

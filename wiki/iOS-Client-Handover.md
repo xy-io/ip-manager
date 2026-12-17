@@ -1,6 +1,6 @@
 # iOS client handover
 
-Everything the server gained between **v2.3.0** (the last release shaped specifically for a native client) and **v2.20.0**, written for whoever is building the iOS app.
+Everything the server gained between **v2.3.0** (the last release shaped specifically for a native client) and **v2.21.0**, written for whoever is building the iOS app.
 
 The native app is developed separately and is not planned here. This page exists so that work does not have to reverse-engineer the server.
 
@@ -15,7 +15,7 @@ GET /api/capabilities
 ```json
 {
   "apiVersion": "1.2",
-  "serverVersion": "2.20.0",
+  "serverVersion": "2.21.0",
   "capabilities": {
     "inventory": true, "networks": true, "ping": true, "serviceHealth": true,
     "domains": true, "domainWrite": true, "arpScan": true, "arpPresence": true,
@@ -310,6 +310,12 @@ The web session uses GET and PUT /api/ips?sync=1 with a revision, data and netwo
 ## v2.19.0 — All devices and dashboard filters
 
 No native update is required for API 1.2. Continue calling `GET /api/watch/devices` for the ledger. The web dashboard combines inventory, ARP and DHCP through a browser-session query. API keys receive the original ledger shape even with `?overview=1`. The browser remembers its own filters. Device status still comes from ping and the maintenance flag. A DHCP lease alone does not establish reachability.
+
+## v2.21.0 — Optional Cloudflare Registrar
+
+The public `apiVersion` stays at 1.2. Registrar settings use session-only GET and POST requests to `/api/registrar/cloudflare`. Domain responses can include optional Cloudflare metadata. Adding a duplicate returns HTTP 409.
+
+Treat a missing `source` as manual. For `source: "cloudflare"`, allow optional `autoRenew` and `locked` values, including null. Keep displaying cached records after disconnect. Refreshing a linked record updates the account’s tracked registrations without importing new ones. Handle 409 for a disconnected account and 502 for a sync failure. Manual refresh still uses RDAP.
 
 ## v2.20.0 — Dashboard and discovery
 

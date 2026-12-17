@@ -29,7 +29,7 @@ const API_DOC = path.join(ROOT, 'wiki', 'API.md');
 // them. Kept in step with API_KEY_SESSION_ONLY in server/lib/apikeys.js.
 const SESSION_ONLY_PREFIXES = [
   '/api/auth', '/api/keys', '/api/update', '/api/support',
-  '/api/backup', '/api/ha/key', '/api/audit-log', '/api/notifications',
+  '/api/backup', '/api/ha/key', '/api/audit-log', '/api/notifications', '/api/registrar',
 ];
 
 function allRoutes() {

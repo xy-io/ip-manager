@@ -33,7 +33,7 @@ Grant the narrowest scope that works. Home Assistant only ever reads, so a read-
 ```json
 {
   "apiVersion": "1.2",
-  "serverVersion": "2.20.0",
+  "serverVersion": "2.21.0",
   "capabilities": {
     "inventory": true, "networks": true, "ping": true, "serviceHealth": true,
     "domains": true, "domainWrite": true, "arpScan": true, "arpPresence": true,
@@ -96,7 +96,7 @@ Every failure uses the same body shape:
 
 An API key is deliberately refused on account and maintenance routes, regardless of scope. Those require a browser session:
 
-`/api/auth/*` · `/api/keys/*` · `/api/update/*` · `/api/support/*` · `/api/backup/*` · `/api/ha/key` · `/api/audit-log` · `/api/notifications/*`
+`/api/auth/*` · `/api/keys/*` · `/api/update/*` · `/api/support/*` · `/api/backup/*` · `/api/ha/key` · `/api/audit-log` · `/api/notifications/*` · `/api/registrar/*`
 
 So a key can never mint another key, change your password, trigger an update, or download a support bundle.
 
@@ -201,7 +201,7 @@ Available from **v2.18.0**; check `capabilities.maintenanceMode`.
 | Method | Path | Scope | Description |
 |---|---|---|---|
 | `DELETE` | `/api/domains/:id` | write | Stop tracking a domain |
-| `POST` | `/api/domains/:id/refresh` | write | Re-query RDAP for one domain now |
+| `POST` | `/api/domains/:id/refresh` | write | Refresh via RDAP or the linked Cloudflare account |
 
 ### Server and updates
 
@@ -310,6 +310,14 @@ The web session uses GET and PUT /api/ips?sync=1 with a revision, data and netwo
 A signed-in web session can request `GET /api/watch/devices?overview=1`. The response contains `enabled` (Pi-hole lookup), `leases`, `leaseError`, `arp`, `scannedAt` and an optional `warning`. This reads the latest discovery results without starting a scan. See [All devices](All-Devices).
 
 API keys always receive the standard Network Watch ledger response, including when the query parameter is present. API version 1.2 and the capability flags are unchanged.
+
+## v2.21.0 — Optional Cloudflare Registrar
+
+The public `apiVersion` stays at 1.2. Registrar settings use session-only GET and POST requests to `/api/registrar/cloudflare`. Domain responses can include optional Cloudflare metadata. Adding a duplicate returns HTTP 409.
+
+GET returns connection status and, when connected, pending and skipped names. POST accepts JSON with an `action` of `connect` (account, token), `preferences` (daily, auto booleans), `import` (domains array), `sync` or `disconnect`. API keys cannot access these settings. The token is never returned.
+
+Treat a missing `source` as manual. For `source: "cloudflare"`, allow optional `autoRenew` and `locked` values, including null. Keep displaying cached records after disconnect. Refreshing a linked record updates the account’s tracked registrations without importing new ones. Handle 409 for a disconnected account and 502 for a sync failure. Manual refresh still uses RDAP.
 
 ## v2.20.0 — Dashboard and discovery
 

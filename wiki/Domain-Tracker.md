@@ -1,65 +1,31 @@
 # Domain Tracker
 
-The Domain Tracker lets you monitor domain registration expiry alongside your IP entries — all in one place. It uses IANA RDAP to fetch registrar details, expiry dates, and nameservers automatically. No lookup API key is required. Lookups contact IANA and the relevant registry’s RDAP service. Returned fields and availability depend on that registry.
+Open **Tools → Domains**. Manual tracking works without a Cloudflare account or API token. Use the source and expiry filters to narrow the list. Red means expired or due within 30 days, amber means 31–60 days and green means over 60 days. A missing expiry date means the date is unknown.
 
----
+## Manual lookups
 
-## Opening the Domain Tracker
+Choose **Add domain** and enter a registered name such as `example.com`. IP Manager uses the IANA bootstrap directory to contact the relevant RDAP registry. Where available, you’ll see the registrar, registration and expiry dates, status and nameservers. Use the refresh button for an immediate lookup. Manual checks continue every 24 hours independently of Cloudflare.
 
-Click **Tools → Domains** in the toolbar. On mobile, tap the Tools menu and select Domains.
+## Optional Cloudflare Registrar
 
----
+**Connecting never replaces manual entries.** If you already track `example.com`, the matching registration is skipped. Its original record and RDAP refresh remain in place.
 
-## Adding a domain
+1. Open IP Manager over HTTPS. In Cloudflare, create an API token scoped to the intended account with **Registrar Domains Read** only. No DNS or write permission is needed.
+2. Open **Tools → Domains → Registrar settings**. Connect with your Cloudflare account ID and token. The server reads [registrations](https://developers.cloudflare.com/api/registrar/registrations/methods/list/) for one account. Domains that only use Cloudflare DNS are outside this list.
+3. Review new names and import the ones you want. Automatic import starts off. Enable it only if you want all new registrations added on the next scheduled sync or **Sync now**.
+4. Daily sync starts enabled. Turn it off for on-demand updates. A linked card refresh updates tracked registrations for that account without importing new names.
 
-1. Click **Add Domain**
-2. Type the domain name (e.g. `example.com`) — subdomains are not supported, root domains only
-3. Press Enter or click **Add**
+Cloudflare supplies registration dates, expiry, auto-renewal and transfer lock where available. IP Manager also asks RDAP for nameservers in the background. Missing nameservers do not prevent expiry tracking. No action changes DNS or renews, transfers or cancels a registration.
 
-The app will immediately look up the domain via RDAP and show the result. This usually takes 1–3 seconds.
+## Disconnecting and recovery
 
----
+Disconnecting removes the saved connection and token. Linked records keep their last details. Reconnect the same account to refresh them again. Removing a card deletes only the local record. Automatic import can add it back on the next sync.
 
-## What gets fetched
+If a registration disappears, check the account and registration status before removing its local record. If sync fails, check the account ID and token permission, or wait before retrying a rate-limited request. Disconnect and reconnect to replace a token.
 
-For each domain, IP Manager retrieves:
+The server caches the registration list in SQLite and encrypts the token with a key stored beside the database at `<database path>.registrar-key`. Protect the database and key separately. After restoring without the original key, disconnect and reconnect with a fresh token. Revoke unused tokens in Cloudflare.
 
-| Field | Description |
-|---|---|
-| **Registrar** | The company the domain is registered with |
-| **Expiry date** | When the registration expires |
-| **Days until expiry** | Calculated from today |
-| **Nameservers** | The authoritative nameservers |
-| **Last checked** | When the data was last fetched |
-
----
-
-## Expiry status colours
-
-Domain cards use a colour-coded left border and badge:
-
-| Colour | Meaning |
-|---|---|
-| 🟢 Green | More than 60 days until expiry |
-| 🟡 Amber | 30–60 days until expiry |
-| 🔴 Red | Less than 30 days until expiry, or already expired |
-| ⚪ Grey | Expiry date unknown (RDAP lookup failed) |
-
-A red notification dot also appears on the **Tools → Domains** button in the header whenever any domain is within 30 days of expiry.
-
----
-
-## Automatic refresh
-
-All tracked domains are re-checked automatically **once every 24 hours** in the background. You don't need to do anything to keep the data fresh.
-
-### Manual refresh
-
-To refresh a single domain immediately, click the **↻** button on its card.
-
----
-
-## Supported TLDs
+## RDAP coverage
 
 Domain Tracker uses IANA bootstrap data to locate registry RDAP services. Many generic and country-code domains are supported, but support is not universal: the registry must publish an accessible RDAP endpoint and provide the requested fields.
 

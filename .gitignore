@@ -34,3 +34,4 @@ xcschememanagement.plist
 package-lock.json
 /wiki/Untitled
 .render-check/
+server/*.registrar-key

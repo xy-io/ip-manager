@@ -2691,7 +2691,7 @@ function DnsTab({ networks, dnsConfig, dnsStatus, dnsLoading, onSave, onRun }) {
   );
 }
 
-function SettingsModal({ config, onSave, onClose, onClear, locations, onRenameLocation, onDeleteLocation, tags, onRenameTag, onDeleteTag, canDeleteNetwork, onDeleteNetwork, showFreeInList, onToggleShowFreeInList, ipData, networks, onRestore, dnsConfig, dnsStatus, dnsLoading, onSaveDnsConfig, onRunDns, proxmoxSyncConfig, proxmoxSyncStatus, proxmoxSyncLoading, onSaveProxmoxSyncConfig, onRunProxmoxSync, updateAvailable, initialTab, onOpenWatch }) {
+function SettingsModal({ config, onSave, onClose, onClear, locations, onRenameLocation, onDeleteLocation, tags, onRenameTag, onDeleteTag, canDeleteNetwork, onDeleteNetwork, showFreeInList, onToggleShowFreeInList, ipData, networks, onRestore, dnsConfig, dnsStatus, dnsLoading, onSaveDnsConfig, onRunDns, proxmoxSyncConfig, proxmoxSyncStatus, proxmoxSyncLoading, onSaveProxmoxSyncConfig, onRunProxmoxSync, updateAvailable, initialTab, onOpenWatch, onRegistrar }) {
   const modalRef = useModalA11y(typeof onClose === 'function' ? onClose : null);
   const [form, setForm] = useState({
     networkName: config.networkName,
@@ -2879,6 +2879,7 @@ function SettingsModal({ config, onSave, onClose, onClear, locations, onRenameLo
     { id: 'api',      label: 'API Keys' },
     { id: 'security', label: 'Security' },
     { id: 'notifications', label: 'Notifications' },
+    { id: 'registrar', label: 'Domain Registrars' },
     { id: 'watch',    label: 'Network Watch' },
     { id: 'activity', label: 'Activity' },
     { id: 'account',  label: 'Account' },
@@ -3569,6 +3570,13 @@ function SettingsModal({ config, onSave, onClose, onClear, locations, onRenameLo
             )}
 
             {/* ── NETWORK WATCH TAB ── */}
+            {activeTab === 'registrar' && (
+              <div className="space-y-3 text-sm text-slate-600">
+                <h3 className="font-semibold text-slate-800">Domain Registrars</h3>
+                <p>Connect Cloudflare Registrar for optional read-only sync. Manual RDAP lookups continue independently.</p>
+                <button type="button" className="rounded-lg bg-teal-700 text-white px-4 py-2" onClick={onRegistrar}>Registrar settings</button>
+              </div>
+            )}
             {activeTab === 'watch' && (
               <NetworkWatchTab onOpen={onOpenWatch} />
             )}
@@ -6465,6 +6473,7 @@ export default function IPAddressManager() {
             setShowSettings(false);
           }}
           onClose={() => setShowSettings(false)}
+          onRegistrar={() => { setShowSettings(false); setShowDomains('registrar'); }}
           onOpenWatch={() => { setShowSettings(false); setShowWatch(true); }}
           onClear={() => {
             // Only clear IP entries that belong to the active network
@@ -6594,7 +6603,7 @@ export default function IPAddressManager() {
       )}
 
       {/* Domains View */}
-      {showDomains && <ModalSuspense><DomainsView onClose={() => setShowDomains(false)} /></ModalSuspense>}
+      {showDomains && <ModalSuspense><DomainsView initialSettings={showDomains === 'registrar'} onClose={() => { setShowDomains(false); fetchDomains(); }} /></ModalSuspense>}
 
       {/* QR Code Modal */}
       {qrItem && <QRModal item={qrItem} onClose={() => setQrItem(null)} />}

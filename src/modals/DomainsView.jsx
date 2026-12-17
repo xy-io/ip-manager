@@ -1,336 +1,607 @@
-import { useState, useEffect } from 'react';
-import { Globe, X, Plus, Trash2, AlertCircle, AlertTriangle, RotateCw } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import {
+  Globe,
+  Cloud,
+  Plus,
+  Settings2,
+  RotateCw,
+  Search,
+  Clock,
+  ShieldCheck,
+  ChevronRight,
+  X,
+  Trash2,
+  Lock,
+  CalendarDays,
+  ArrowLeft,
+  Download,
+} from 'lucide-react';
 import { useModalA11y } from '../shared/common';
 
-function DomainsView({ onClose }) {
-  const modalRef = useModalA11y(typeof onClose === 'function' ? onClose : null);
-  const [domains, setDomains] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [adding, setAdding] = useState(false);
-  const [addInput, setAddInput] = useState('');
-  const [addError, setAddError] = useState('');
-  const [refreshing, setRefreshing] = useState(new Set());
-
-  // Fetch domains on mount
-  useEffect(() => {
-    (async () => {
-      try {
-        const res = await apiGet('/api/domains');
-        if (res && res.data) setDomains(res.data);
-      } catch (err) {
-        console.error('Failed to fetch domains:', err);
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, []);
-
-  const handleAddDomain = async () => {
-    const domain = addInput.trim();
-    if (!domain) { setAddError('Domain cannot be empty'); return; }
-    setAddError('');
-    try {
-      const res = await fetch('/api/domains', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ domain }),
-      });
-      const data = await res.json();
-      if (!res.ok) { setAddError(data.error || 'Failed to add domain'); return; }
-      setDomains(prev => [...prev, data]);
-      setAddInput('');
-      setAdding(false);
-    } catch (err) {
-      setAddError(err.message || 'Failed to add domain');
-    }
-  };
-
-  const handleDeleteDomain = async (id) => {
-    if (!confirm('Delete this domain?')) return;
-    try {
-      await fetch(`/api/domains/${id}`, { method: 'DELETE' });
-      setDomains(prev => prev.filter(d => d.id !== id));
-    } catch (err) {
-      console.error('Failed to delete domain:', err);
-    }
-  };
-
-  const handleRefreshDomain = async (id) => {
-    setRefreshing(prev => new Set(prev).add(id));
-    try {
-      const res = await fetch(`/api/domains/${id}/refresh`, { method: 'POST' });
-      const data = await res.json();
-      if (res.ok) setDomains(prev => prev.map(d => d.id === id ? data : d));
-    } catch (err) {
-      console.error('Failed to refresh domain:', err);
-    } finally {
-      setRefreshing(prev => { const next = new Set(prev); next.delete(id); return next; });
-    }
-  };
-
-  const getDaysUntilExpiry = (expiryDate) => {
-    if (!expiryDate) return null;
-    const expiry = new Date(expiryDate);
-    const now = new Date();
-    const days = Math.ceil((expiry - now) / (1000 * 60 * 60 * 24));
-    return days;
-  };
-
-  const getExpiryBadgeColor = (days) => {
-    if (days === null) return 'bg-slate-100 text-slate-500';
-    if (days < 0) return 'bg-red-100 text-red-700';
-    if (days < 30) return 'bg-red-100 text-red-700';
-    if (days < 60) return 'bg-amber-100 text-amber-700';
-    return 'bg-emerald-100 text-emerald-700';
-  };
-
-  const getCardBorderColor = (days, hasError) => {
-    if (hasError) return 'border-l-amber-400';
-    if (days === null) return 'border-l-slate-300';
-    if (days < 0) return 'border-l-red-500';
-    if (days < 30) return 'border-l-red-400';
-    if (days < 60) return 'border-l-amber-400';
-    return 'border-l-emerald-400';
-  };
-
-  const getExpiryText = (days) => {
-    if (days === null) return 'Unknown';
-    if (days < 0) return `Expired ${Math.abs(days)}d ago`;
-    if (days === 0) return 'Expires today';
-    if (days === 1) return '1 day';
-    return `${days} days`;
-  };
-
-  const formatExpiryDate = (isoDate) => {
-    if (!isoDate) return null;
-    return new Date(isoDate).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
-  };
-
-  const getRelativeTime = (isoDate) => {
-    if (!isoDate) return 'Never';
-    const date = new Date(isoDate);
-    const now = new Date();
-    const seconds = Math.floor((now - date) / 1000);
-
-    if (seconds < 60) return 'Just now';
-    const minutes = Math.floor(seconds / 60);
-    if (minutes < 60) return `${minutes}m ago`;
-    const hours = Math.floor(minutes / 60);
-    if (hours < 24) return `${hours}h ago`;
-    const days = Math.floor(hours / 24);
-    if (days < 7) return `${days}d ago`;
-    return date.toLocaleDateString();
-  };
-
-  const domainsWithExpiry = domains.map(d => ({
-    ...d,
-    daysUntilExpiry: getDaysUntilExpiry(d.expiry),
-  })).sort((a, b) => {
-    // Sort by expiry: expired/soon first, then by days remaining
-    if (a.daysUntilExpiry === null && b.daysUntilExpiry === null) return 0;
-    if (a.daysUntilExpiry === null) return 1;
-    if (b.daysUntilExpiry === null) return -1;
-    return a.daysUntilExpiry - b.daysUntilExpiry;
+const endpoint = '/api/registrar/cloudflare';
+async function request(url, method = 'GET', data) {
+  const response = await fetch(url, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
   });
-
-  const expiringSoonCount = domainsWithExpiry.filter(
-    d => d.daysUntilExpiry !== null && d.daysUntilExpiry <= 30
-  ).length;
-
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || 'Request failed');
+  return result;
+}
+function Provider({ cloud }) {
   return (
-    <div ref={modalRef} role="dialog" aria-modal="true" aria-label="Domain tracker" tabIndex={-1}
-         className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 outline-none">
-      <div className="bg-white rounded-2xl shadow-xl max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col">
-        {/* Header */}
-        <div className="border-b border-slate-100 px-6 py-4 flex items-center justify-between flex-shrink-0">
-          <div className="flex items-center gap-3">
-            <Globe className="w-5 h-5 text-slate-500" />
+    <span className={'provider ' + (cloud ? 'orange' : 'blue')}>
+      {cloud ? <Cloud fill="currentColor" /> : <Globe />}
+      {cloud ? 'Cloudflare' : 'Manual · RDAP'}
+    </span>
+  );
+}
+function date(value) {
+  return new Date(value).toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+function when(value) {
+  return value
+    ? new Date(value).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })
+    : 'Never';
+}
+function days(row) {
+  return row.expiry ? Math.ceil((Date.parse(row.expiry) - Date.now()) / 86400000) : null;
+}
+const groups = [
+  ['All domains', () => true],
+  ['Within 30 days', (d) => d !== null && d <= 30],
+  ['31–60 days', (d) => d > 30 && d <= 60],
+  ['Over 60 days', (d) => d > 60],
+];
+
+export default function DomainsView({ onClose, initialSettings = false }) {
+  const [settings, page] = useState(initialSettings),
+    [rows, update] = useState([]),
+    [cfg, setCfg] = useState({}),
+    [q, search] = useState(''),
+    [status, filter] = useState(0),
+    [src, source] = useState('All sources');
+  const [dialog, show] = useState(null),
+    [checked, pick] = useState([]),
+    [error, warn] = useState(''),
+    [busy, setBusy] = useState(false),
+    [loading, setLoading] = useState(true);
+  const close = React.useCallback(() => {
+    show(null);
+    warn('');
+  }, []);
+  const ref = useModalA11y(dialog ? close : onClose);
+  const { connected: online, pending = [], daily: sync, auto } = cfg;
+  const reset = () => {
+    search('');
+    filter(0);
+    source('All sources');
+  };
+  const generation = React.useRef(0);
+  async function load() {
+    const current = ++generation.current;
+    const [a, b] = await Promise.allSettled([request('/api/domains'), request(endpoint)]);
+    if (current !== generation.current) return;
+    if (a.status === 'fulfilled') update(a.value.data);
+    if (b.status === 'fulfilled') setCfg(b.value);
+    setLoading(false);
+    if (a.status === 'rejected') warn('Unable to load tracked domains.');
+    else if (b.status === 'rejected')
+      warn('Registrar settings unavailable. Manual tracking is still available.');
+  }
+  useEffect(() => {
+    load();
+  }, []);
+  useEffect(() => {
+    if (busy || dialog || !(cfg.enriching || cfg.syncing)) return;
+    const timer = setTimeout(load, 3000);
+    return () => clearTimeout(timer);
+  }, [cfg, busy, dialog]);
+  async function run(task, after) {
+    if (busy) return;
+    generation.current++;
+    setBusy(true);
+    warn('');
+    try {
+      await task();
+      close();
+      await load();
+      after?.();
+    } catch (e) {
+      warn(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const command = (action, fields = {}, after) =>
+    run(() => request(endpoint, 'POST', { action, ...fields }), after);
+  const savePrefs = (daily, auto) => command('preferences', { daily, auto });
+  const review = () => {
+    pick([]);
+    show('review');
+  };
+  const shown = rows
+    .filter(
+      (r) =>
+        groups[status][1](days(r)) &&
+        (src === 'All sources' || (src === 'Cloudflare') === (r.source === 'cloudflare')) &&
+        [r.domain, r.registrar].join(' ').toLowerCase().includes(q.toLowerCase()),
+    )
+    .sort((a, b) => (days(a) ?? Infinity) - (days(b) ?? Infinity));
+  const notice = error && (
+    <p role="alert" className="notice">
+      {error}
+    </p>
+  );
+  return (
+    <div
+      className="domain-app"
+      ref={ref}
+      role="dialog"
+      aria-label="Domain Tracker"
+      aria-modal="true"
+      tabIndex={-1}
+    >
+      <div inert={dialog ? '' : undefined}>
+        <main>
+          <div className="heading">
             <div>
-              <h2 className="text-xl font-bold text-slate-900">Domain Tracker</h2>
-              {!loading && domains.length > 0 && (
-                <p className="text-xs text-slate-500 mt-0.5">
-                  {domains.length} domain{domains.length !== 1 ? 's' : ''}
-                  {expiringSoonCount > 0 && (
-                    <span className="ml-2 text-red-600 font-medium">
-                      · {expiringSoonCount} expiring within 30 days
-                    </span>
-                  )}
-                </p>
+              <h1>{settings ? 'Registrar settings' : 'Domain Tracker'}</h1>
+              <p>
+                {settings
+                  ? 'Connect an account to discover domains and monitor renewals.'
+                  : 'Track registration expiry across manual entries and connected accounts.'}
+              </p>
+            </div>
+            <div className="actions">
+              {settings ? (
+                <button onClick={() => page(false)}>
+                  <ArrowLeft />
+                  Domain Tracker
+                </button>
+              ) : (
+                <>
+                  <button onClick={() => page(true)}>
+                    <Settings2 />
+                    Registrar settings
+                  </button>
+                  <button className="primary" onClick={() => show('add')}>
+                    <Plus />
+                    Add domain
+                  </button>
+                </>
               )}
+              <button aria-label="Close Domain Tracker" onClick={onClose}>
+                <X />
+              </button>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="p-2 hover:bg-slate-100 rounded-lg transition-colors"
-            title="Close (Esc)" aria-label="Close (Esc)">
-            <X className="w-5 h-5 text-slate-500" />
-          </button>
-        </div>
-
-        {/* Content */}
-        <div className="flex-1 overflow-y-auto px-6 py-6">
-          {/* Add Domain Form */}
-          {adding ? (
-            <div className="mb-6 p-4 bg-slate-50 rounded-xl border border-slate-100">
-              <div className="flex gap-2 mb-2">
-                <input
-                  type="text"
-                  placeholder="e.g. example.com"
-                  value={addInput}
-                  onChange={e => setAddInput(e.target.value)}
-                  onKeyDown={e => e.key === 'Enter' && handleAddDomain()}
-                  className="flex-1 px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-400"
-                  autoFocus
-                />
-                <button
-                  onClick={handleAddDomain}
-                  className="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors font-medium"
-                >
-                  Add
-                </button>
-                <button
-                  onClick={() => { setAdding(false); setAddError(''); setAddInput(''); }}
-                  className="px-4 py-2 bg-slate-200 text-slate-700 rounded-lg hover:bg-slate-300 transition-colors font-medium"
-                >
-                  Cancel
-                </button>
-              </div>
-              {addError && (
-                <div className="flex items-center gap-2 text-sm text-red-700 bg-red-50 p-2 rounded">
-                  <AlertCircle className="w-4 h-4" />
-                  {addError}
-                </div>
-              )}
-            </div>
-          ) : (
-            <button
-              onClick={() => setAdding(true)}
-              className="mb-6 flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors font-medium"
-            >
-              <Plus className="w-4 h-4" />
-              Add Domain
-            </button>
-          )}
-
-          {/* Loading State */}
+          {!dialog && notice}
+          {cfg.error && <p className="notice">{cfg.error}</p>}
+          {busy && !dialog && <p role="status">Updating…</p>}
           {loading ? (
-            <div className="flex items-center justify-center py-12">
-              <div className="text-slate-500">Loading domains...</div>
-            </div>
-          ) : domainsWithExpiry.length === 0 ? (
-            <div className="text-center py-12">
-              <Globe className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-              <p className="text-slate-500">No domains tracked yet</p>
-              <p className="text-sm text-slate-400 mt-1">Add one to get started</p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-              {domainsWithExpiry.map(domain => (
-                <div
-                  key={domain.id}
-                  className={`bg-white border border-slate-200 border-l-4 rounded-xl overflow-hidden hover:shadow-md transition-shadow ${
-                    getCardBorderColor(domain.daysUntilExpiry, !!domain.error)
-                  }`}
-                >
-                  {/* Card header: domain name + expiry badge */}
-                  <div className="px-4 pt-4 pb-3 flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h3 className="text-base font-bold text-slate-900 truncate">{domain.domain}</h3>
-                      {domain.registrar && (
-                        <p className="text-xs text-slate-500 mt-0.5 truncate">
-                          {domain.registrarUrl ? (
-                            <a
-                              href={domain.registrarUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="hover:text-emerald-600 hover:underline"
-                            >
-                              {domain.registrar}
+            <p>Loading domains…</p>
+          ) : !settings ? (
+            <>
+              <div className="bar">
+                <div className="filters">
+                  {groups.map(([label, match], i) => (
+                    <button key={label} aria-pressed={i === status} onClick={() => filter(i)}>
+                      {i > 0 && <i className={['', 'red', 'gold', 'green'][i]} />}
+                      {label}
+                      <b>{rows.filter((r) => match(days(r))).length}</b>
+                    </button>
+                  ))}
+                </div>
+                <div className="controls">
+                  <label>
+                    <Search />
+                    <input
+                      type="search"
+                      value={q}
+                      onChange={(e) => search(e.target.value)}
+                      placeholder="Search domains"
+                      aria-label="Search domains"
+                    />
+                  </label>
+                  <select
+                    aria-label="Domain source"
+                    value={src}
+                    onChange={(e) => source(e.target.value)}
+                  >
+                    {['All sources', 'Manual · RDAP', 'Cloudflare'].map((x) => (
+                      <option key={x}>{x}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="line summary">
+                <span>
+                  {shown.length} of {rows.length} domains · Earliest expiry first
+                </span>
+                <span>
+                  <Clock />
+                  Manual lookups every 24h
+                </span>
+              </div>
+              <div className="grid">
+                {shown.map((r) => {
+                  const { domain, id } = r,
+                    d = days(r),
+                    isCF = r.source === 'cloudflare',
+                    paused = isCF && !cfg.linked?.includes(id);
+                  return (
+                    <article
+                      key={id}
+                      className={d == null ? 'grey' : d <= 30 ? 'red' : d <= 60 ? 'gold' : 'green'}
+                    >
+                      <div className="line">
+                        <Provider cloud={isCF} />
+                        <span className="badge">
+                          {d == null
+                            ? 'Unknown'
+                            : d < 0
+                              ? 'Expired ' + -d + 'd ago'
+                              : d === 0
+                                ? 'Expires today'
+                                : d + ' days left'}
+                        </span>
+                      </div>
+                      <h2>{domain}</h2>
+                      <div className="line meta">
+                        <span>
+                          <CalendarDays />
+                          {d == null ? 'Expiry unavailable' : date(r.expiry)}
+                        </span>
+                        <span>
+                          {isCF ? (
+                            paused ? (
+                              'Disconnected'
+                            ) : r.autoRenew == null ? (
+                              'Auto-renew unknown'
+                            ) : (
+                              'Auto-renew ' + (r.autoRenew ? 'on' : 'off')
+                            )
+                          ) : /^https?:\/\//i.test(r.registrarUrl || '') ? (
+                            <a href={r.registrarUrl} target="_blank" rel="noopener noreferrer">
+                              {r.registrar}
                             </a>
                           ) : (
-                            domain.registrar
+                            r.registrar
                           )}
-                        </p>
-                      )}
-                    </div>
-                    <div className="flex-shrink-0 text-right">
-                      <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold ${
-                        getExpiryBadgeColor(domain.daysUntilExpiry)
-                      }`}>
-                        {domain.daysUntilExpiry !== null && domain.daysUntilExpiry < 0 && (
-                          <AlertCircle className="w-3 h-3" />
-                        )}
-                        {getExpiryText(domain.daysUntilExpiry)}
-                      </span>
-                      {domain.expiry && (
-                        <p className="text-xs text-slate-400 mt-1">{formatExpiryDate(domain.expiry)}</p>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Error state */}
-                  {domain.error ? (
-                    <div className="mx-4 mb-3 px-3 py-2 bg-amber-50 border border-amber-100 rounded-lg flex items-center gap-2">
-                      <AlertTriangle className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />
-                      <span className="text-xs text-amber-700 font-medium">Could not fetch RDAP data</span>
-                    </div>
-                  ) : (
-                    /* Nameservers */
-                    domain.nameservers && domain.nameservers.length > 0 && (
-                      <div className="px-4 pb-3">
-                        <div className="flex flex-wrap gap-1">
-                          {domain.nameservers.slice(0, 2).map((ns, idx) => (
-                            <span
-                              key={idx}
-                              className="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded font-mono"
-                              title={ns}
-                            >
-                              {ns.length > 22 ? ns.substring(0, 19) + '…' : ns}
-                            </span>
-                          ))}
-                          {domain.nameservers.length > 2 && (
-                            <span className="text-xs text-slate-400 px-1 py-0.5">
-                              +{domain.nameservers.length - 2} more
-                            </span>
-                          )}
-                        </div>
+                        </span>
                       </div>
-                    )
-                  )}
-
-                  {/* Footer: last checked + actions */}
-                  <div className="flex items-center justify-between px-4 py-2.5 bg-slate-50 border-t border-slate-100 text-xs text-slate-400">
-                    <span>Checked {getRelativeTime(domain.lastChecked)}</span>
-                    <div className="flex items-center gap-0.5">
-                      <button
-                        onClick={() => handleRefreshDomain(domain.id)}
-                        disabled={refreshing.has(domain.id)}
-                        className={`p-1.5 rounded-lg transition-colors ${
-                          refreshing.has(domain.id)
-                            ? 'text-slate-300 cursor-not-allowed'
-                            : 'text-slate-400 hover:bg-slate-200 hover:text-slate-600'
-                        }`}
-                        title="Refresh" aria-label="Refresh">
-                        <RotateCw className={`w-3.5 h-3.5 ${refreshing.has(domain.id) ? 'animate-spin' : ''}`} />
+                      <div className="dns">
+                        {r.nameservers?.length
+                          ? r.nameservers.map((ns) => <div key={ns}>{ns}</div>)
+                          : isCF && cfg.enriching && !paused
+                            ? 'Checking nameservers…'
+                            : 'Nameservers unavailable'}
+                      </div>
+                      <details>
+                        <summary>Registration details</summary>
+                        <div>Registered {r.registered ? date(r.registered) : 'date unknown'}</div>
+                        {isCF && <div>Transfer lock {r.locked == null ? 'unknown' : r.locked ? 'on' : 'off'}</div>}
+                        {Array.isArray(r.status) && r.status.length > 0 && <div>Status · {r.status.join(', ')}</div>}
+                      </details>
+                      {r.error && <p className="notice">{r.error}</p>}
+                      <footer>
+                        <span>Checked {when(r.lastChecked)}</span>
+                        <button
+                          title={isCF ? 'Refresh Cloudflare registrations' : 'Refresh RDAP'}
+                          aria-label={'Refresh ' + domain}
+                          disabled={busy || paused}
+                          onClick={() =>
+                            run(() =>
+                              request('/api/domains/' + encodeURIComponent(id) + '/refresh', 'POST'),
+                            )
+                          }
+                        >
+                          <RotateCw />
+                        </button>
+                        <button aria-label={'Remove ' + domain} onClick={() => show(r)}>
+                          <Trash2 />
+                        </button>
+                      </footer>
+                    </article>
+                  );
+                })}
+              </div>
+              {!shown.length &&
+                (rows.length ? (
+                  <button onClick={reset}>No matches · Clear filters</button>
+                ) : (
+                  <p>Add a domain manually or connect Cloudflare Registrar to get started.</p>
+                ))}
+              <div className="tip">
+                <Globe />
+                Manual tracking works without a registrar account.
+                {online && pending.length > 0 && (
+                  <button disabled={busy || !!cfg.error} onClick={review}>
+                    Review new Cloudflare domains ({pending.length}) <ChevronRight />
+                  </button>
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="columns">
+              <div className="stack">
+                <section>
+                  <div className="line">
+                    <div className="brand">
+                      <div className="logo">
+                        <Cloud fill="currentColor" />
+                      </div>
+                      <div>
+                        <h2>Cloudflare Registrar</h2>
+                        <p>{online ? 'Account · •••• ' + cfg.suffix : 'Optional integration'}</p>
+                      </div>
+                    </div>
+                    <span className={'badge ' + (online ? 'green' : 'grey')}>
+                      {online ? 'Connected' : 'Disconnected'}
+                    </span>
+                  </div>
+                  {online ? (
+                    <>
+                      <div className="metrics">
+                        {[
+                          ['Tracked', cfg.tracked],
+                          ['New domains', pending.length],
+                          ['Last sync', when(cfg.lastSync)],
+                        ].map(([a, b]) => (
+                          <div key={a}>
+                            <small>{a}</small>
+                            <strong>{b}</strong>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="line">
+                        <span className="green">
+                          <ShieldCheck />
+                          Read-only requests
+                        </span>
+                        <button disabled={busy} onClick={() => command('sync')}>
+                          <RotateCw />
+                          Sync now
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <p className="space">
+                        Existing records stay visible. Connect to discover registered domains or resume
+                        updates.
+                      </p>
+                      <button className="primary" onClick={() => show('connect')}>
+                        Connect Cloudflare
                       </button>
+                    </>
+                  )}
+                </section>
+                <section>
+                  <h2>Sync preferences</h2>
+                  {[
+                    [
+                      sync,
+                      () => savePrefs(!sync, auto),
+                      'Daily sync',
+                      'Refresh linked domains every 24 hours.',
+                    ],
+                    [
+                      auto,
+                      () => savePrefs(sync, !auto),
+                      'Import new domains automatically',
+                      'When off, you review new domains before adding them.',
+                    ],
+                  ].map(([v, set, t, desc]) => (
+                    <div key={t} className="line pref">
+                      <div>
+                        <strong>{t}</strong>
+                        <p>{desc}</p>
+                      </div>
                       <button
-                        onClick={() => handleDeleteDomain(domain.id)}
-                        className="p-1.5 hover:bg-red-100 hover:text-red-500 text-slate-400 rounded-lg transition-colors"
-                        title="Delete" aria-label="Delete">
-                        <Trash2 className="w-3.5 h-3.5" />
+                        role="switch"
+                        aria-label={t}
+                        aria-checked={!!v}
+                        disabled={!online || busy}
+                        onClick={set}
+                      >
+                        <em />
                       </button>
                     </div>
-                  </div>
-                </div>
-              ))}
+                  ))}
+                  {online && (
+                    <button className="danger" disabled={busy} onClick={() => show('disconnect')}>
+                      Disconnect Cloudflare
+                    </button>
+                  )}
+                </section>
+              </div>
+              <div className="stack">
+                <section className="manual">
+                  <Provider cloud={false} />
+                  <h2>Manual tracking</h2>
+                  <p>
+                    Manual domains are checked every 24 hours using public RDAP data. No account or API
+                    token required.
+                  </p>
+                  <button onClick={() => show('add')}>
+                    <Plus />
+                    Add domain manually
+                  </button>
+                </section>
+                {online && (
+                  <section>
+                    <div className="brand">
+                      <Download />
+                      <h2>Import review</h2>
+                    </div>
+                    <p className="space">
+                      Existing manual entries stay manual. Matching domains are skipped to prevent
+                      duplicates.
+                    </p>
+                    {!!cfg.skipped?.length && (
+                      <details>
+                        <summary>Already tracked ({cfg.skipped.length})</summary>
+                        {cfg.skipped.map((d) => (
+                          <p key={d}>{d}</p>
+                        ))}
+                      </details>
+                    )}
+                    <button
+                      className="primary"
+                      disabled={busy || !pending.length || !!cfg.error}
+                      onClick={review}
+                    >
+                      {pending.length ? 'Review new domains (' + pending.length + ')' : 'No new domains'}
+                      <ChevronRight />
+                    </button>
+                  </section>
+                )}
+                <section className="note">
+                  <Lock />
+                  Tokens are encrypted on the server. Disconnecting removes the stored credential and
+                  keeps tracked domains.
+                </section>
+              </div>
             </div>
           )}
-        </div>
+        </main>
       </div>
+      {dialog && (
+        <div className="shade">
+          <section role="dialog" aria-label="Domain action">
+            <button className="close" onClick={close} aria-label="Cancel">
+              <X />
+            </button>
+            {dialog === 'add' ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const domain = e.target.domain.value.trim();
+                  run(
+                    () => request('/api/domains', 'POST', { domain }),
+                    () => {
+                      reset();
+                      page(false);
+                    },
+                  );
+                }}
+              >
+                <Provider cloud={false} />
+                <h2>Add domain manually</h2>
+                <p>Enter a registered domain for daily RDAP checks.</p>
+                <label>
+                  <Globe />
+                  <input autoFocus required name="domain" placeholder="example.org" />
+                </label>
+                <button disabled={busy} className="primary">
+                  Add domain
+                </button>
+              </form>
+            ) : dialog === 'review' ? (
+              <>
+                <Provider cloud />
+                <h2>Review new domains</h2>
+                <p>Select the registrations to track. Existing entries are left alone.</p>
+                {pending.map((r) => (
+                  <label className="choose" key={r}>
+                    <input
+                      type="checkbox"
+                      checked={checked.includes(r)}
+                      onChange={(e) =>
+                        pick(e.target.checked ? [...checked, r] : checked.filter((x) => x !== r))
+                      }
+                    />
+                    {r}
+                  </label>
+                ))}
+                <button
+                  className="primary"
+                  disabled={busy || !checked.length}
+                  onClick={() =>
+                    command('import', { domains: checked }, () => {
+                      reset();
+                      page(false);
+                    })
+                  }
+                >
+                  Import selected ({checked.length})
+                </button>
+              </>
+            ) : dialog === 'connect' ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const form = new FormData(e.target);
+                  command('connect', {
+                    account: form.get('account').trim(),
+                    token: form.get('token').trim(),
+                  });
+                }}
+              >
+                <Provider cloud />
+                <h2>Connect Cloudflare</h2>
+                <p>
+                  Use a token with only Registrar Domains Read for this account. Only registrations are
+                  listed. Manual entries stay on RDAP.
+                </p>
+                {!window.isSecureContext && (
+                  <p className="notice">
+                    This connection is not secure. Use HTTPS before sending a token.
+                  </p>
+                )}
+                <label>
+                  Account ID
+                  <input
+                    required
+                    autoFocus
+                    name="account"
+                    pattern="[A-Fa-f0-9]{32}"
+                    placeholder="32 characters"
+                  />
+                </label>
+                <label>
+                  API token
+                  <input name="token" type="password" required autoComplete="off" />
+                </label>
+                <button className="primary" disabled={busy}>
+                  Connect account
+                </button>
+              </form>
+            ) : (
+              <>
+                <h2>
+                  {dialog === 'disconnect' ? 'Disconnect Cloudflare?' : 'Remove ' + dialog.domain + '?'}
+                </h2>
+                <p className="space">
+                  {dialog === 'disconnect'
+                    ? 'Cloudflare updates pause. Manual RDAP checks continue and existing records stay visible.'
+                    : 'This only removes the local record. Automatic import can add a linked domain again.'}
+                </p>
+                <button
+                  className="danger"
+                  disabled={busy}
+                  onClick={() =>
+                    dialog === 'disconnect'
+                      ? command('disconnect')
+                      : run(() => request('/api/domains/' + encodeURIComponent(dialog.id), 'DELETE'))
+                  }
+                >
+                  Confirm
+                </button>
+              </>
+            )}
+            {busy && <p role="status">Updating…</p>}
+            {notice}
+          </section>
+        </div>
+      )}
     </div>
   );
 }
-
-// Main Component
-
-export default DomainsView;

@@ -31,7 +31,7 @@ const API_KEY_SESSION_ONLY = [
   // The audit log records failed-login usernames and source addresses, and the
   // notification config could be repointed at a destination of the caller's
   // choosing. Both stay behind a browser session.
-  '/audit-log', '/notifications',
+  '/audit-log', '/notifications', '/registrar',
 ];
 
 const getApiKeys = () => dbGet('api_keys') || [];
