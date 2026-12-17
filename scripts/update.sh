@@ -110,34 +110,73 @@ if git -C "$APP_DIR" ls-files --error-unmatch server/credentials.env &>/dev/null
 fi
 
 # ── Save rollback point ───────────────────────────────────────
-ROLLBACK_HASH=$(git -C "$APP_DIR" rev-parse HEAD 2>/dev/null || echo "")
+exec 9>/run/lock/ip-manager-update.lock
+flock -n 9 || { fail_out "An update is already running"; exit 1; }
+ROLLBACK_HASH=$(git -C "$APP_DIR" rev-parse HEAD) || exit 1
+# The installer removes marketing assets from existing deployments.
+if ! git -C "$APP_DIR" diff --quiet HEAD -- . ':(exclude)marketing/**'; then
+  fail_out "Local changes detected. Preserve them before updating."
+  exit 1
+fi
+BACKUP=$(mktemp -d "$APP_DIR/.rollback.XXXXXXXX") || exit 1
 ERROR_LOG=""
+artifacts=(dist node_modules package-lock.json server/node_modules server/package-lock.json)
+mkdir -p "$BACKUP/server" || exit 1
+for artifact in "${artifacts[@]}"; do
+  if [ -e "$APP_DIR/$artifact" ]; then
+    cp -a "$APP_DIR/$artifact" "$BACKUP/$artifact" || {
+      fail_out "Could not preserve previous installation"
+      exit 1
+    }
+  fi
+done
+
+restart_and_check() {
+  systemctl restart "$SERVICE" || return 1
+  for attempt in {1..20}; do
+    if systemctl is-active --quiet "$SERVICE" &&
+       curl -fsS --max-time 2 http://127.0.0.1:3001/api/auth/status 2>/dev/null | grep -q '"authenticated"'; then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+restore_release() {
+  git -C "$APP_DIR" reset --keep "$ROLLBACK_HASH" || return 1
+  for artifact in "${artifacts[@]}"; do
+    rm -rf "$APP_DIR/$artifact" || return 1
+    if [ -e "$BACKUP/$artifact" ]; then
+      cp -a "$BACKUP/$artifact" "$APP_DIR/$artifact" || return 1
+    fi
+  done
+  restart_and_check
+}
 
 rollback() {
   local reason="$1"
-  [ "$API_MODE" = true ] && echo "ROLLBACK:Rolling back to previous version…" \
-                         || echo -e "${Y}[ROLLBACK]${N} Reverting to $ROLLBACK_HASH…"
-  if [ -n "$ROLLBACK_HASH" ]; then
-    git -C "$APP_DIR" reset --hard "$ROLLBACK_HASH" >/dev/null 2>&1
-    ERROR_LOG+="[reset] Reverted to $ROLLBACK_HASH\n"
-    cd "$APP_DIR" && npm ci --quiet >/dev/null 2>&1 && ERROR_LOG+="[npm] Frontend deps restored\n"
-    npm run build >/dev/null 2>&1               && ERROR_LOG+="[build] Previous build restored\n"
-    cd "$APP_DIR/server" && npm ci --quiet >/dev/null 2>&1 && ERROR_LOG+="[npm] Server deps restored\n"
+  log "Restoring previous installation"
+  if restore_release; then
+    write_result "failed" "$reason. Previous version restored." "$ERROR_LOG"
+    log "Previous version restored and responding"
+    rm -rf "$BACKUP"
+  else
+    write_result "failed" "$reason. Recovery failed. Check $BACKUP" "$ERROR_LOG"
+    fail_out "Recovery failed. Previous artifacts retained at $BACKUP"
   fi
-  write_result "failed" "$reason" "$(printf '%b' "$ERROR_LOG")"
-  [ "$API_MODE" = true ] && echo "ROLLBACK_DONE:Rolled back — restarting old version…" \
-                         || echo -e "${Y}[ROLLBACK]${N} Done. Restarting…"
-  systemctl restart "$SERVICE" || true
   exit 1
 }
 
 # ── Step 1: git pull ──────────────────────────────────────────
 step "Fetching latest code"
-PULL_OUT=$(git -C "$APP_DIR" pull 2>&1); PULL_EXIT=$?
+PULL_OUT=$(git -C "$APP_DIR" pull --ff-only 2>&1); PULL_EXIT=$?
 log "$PULL_OUT"
 if [ $PULL_EXIT -ne 0 ]; then
   fail_out "git pull failed"; ERROR_LOG="git pull failed:\n$PULL_OUT\n"
-  rollback "git pull failed"
+  write_result "failed" "git pull failed" "$ERROR_LOG"
+  rm -rf "$BACKUP"
+  exit 1
 fi
 # Restore credentials.env ONLY if git pull deleted it.
 # Do NOT restore if the content merely changed — the bcrypt migration
@@ -203,10 +242,11 @@ succeed "Server packages ready"
 
 # ── Step 5: restart ───────────────────────────────────────────
 step "Restarting service"
-write_result "success" "Update complete" ""
 [ "$API_MODE" = true ] && echo "RESTARTING:Service restarting — reconnecting shortly…" \
                        || echo -e "${B}Restarting ${SERVICE}…${N}"
-systemctl restart "$SERVICE"
+restart_and_check || rollback "Updated service did not start"
+write_result "success" "Update complete" ""
+rm -rf "$BACKUP"
 succeed "Service restarted"
 
 [ "$API_MODE" = false ] && echo -e "\n${G}Update complete!${N}\n"

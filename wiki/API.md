@@ -300,3 +300,7 @@ SMOKE_USER=yourname SMOKE_PASS='yourpassword' node scripts/smoke-test.cjs
 ```
 
 It creates a temporary key and a temporary entry at `203.0.113.253`, then removes both. Pass `--read-only` to skip that. See [Testing](Testing).
+
+## v2.18.1 — Safer saves across web and iOS
+
+The web session uses GET and PUT /api/ips?sync=1 with a revision, data and networks. A stale revision returns 409 with the latest snapshot. API-key clients continue using API 1.2. Send expectedLastModified on PATCH when available and handle 409 by reloading before merging. Browser edits now advance lastModified.

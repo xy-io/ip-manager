@@ -4,6 +4,12 @@ For the full release history see the [CHANGELOG](https://github.com/xy-io/ip-man
 
 ---
 
+## v2.18.1 — Safer saves across web and iOS
+
+The browser checks for updates every ten seconds while idle. It merges separate edits and asks you to choose when the same field changes. Failed saves stay visible with a retry action. Bulk releases are scoped to the selected network and require confirmation.
+
+---
+
 ## v2.18.0 — Maintenance mode
 
 A device you have taken down on purpose is not a fault, but until now the app could not tell the difference. Rebuilding a server meant either watching it sit in the offline count for the afternoon, or deleting the entry and losing everything recorded about it.

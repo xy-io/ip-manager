@@ -27,6 +27,20 @@ jobs:
         with:
           fetch-depth: 0   # full history so we can read previous tags
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Verify release
+        run: |
+          npm install --no-audit --no-fund
+          npm install --prefix server --no-audit --no-fund
+          npm test
+          npm run api:check
+          npm run check:modals
+          npm run build
+          bash -n scripts/update.sh
+
       - name: Read version from package.json
         id: version
         run: |
@@ -84,7 +98,7 @@ jobs:
               f.write(body)
           PYEOF
 
-          gh release create "${TAG}" \
+          gh release create "${TAG}" --target "$GITHUB_SHA" \
             --repo "${GH_REPO}" \
             --title "${TAG}" \
             --notes-file /tmp/release_notes.md

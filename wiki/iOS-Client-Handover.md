@@ -14,7 +14,7 @@ GET /api/capabilities
 
 ```json
 {
-  "apiVersion": "1.1",
+  "apiVersion": "1.2",
   "serverVersion": "2.15.1",
   "capabilities": {
     "inventory": true, "networks": true, "ping": true, "serviceHealth": true,
@@ -302,3 +302,7 @@ Three endpoints Siri intents would want, which do not exist: search entries by n
 ---
 
 See [API](API) for the complete endpoint reference.
+
+## v2.18.1 — Safer saves across web and iOS
+
+The web session uses GET and PUT /api/ips?sync=1 with a revision, data and networks. A stale revision returns 409 with the latest snapshot. API-key clients continue using API 1.2. Send expectedLastModified on PATCH when available and handle 409 by reloading before merging. Browser edits now advance lastModified.

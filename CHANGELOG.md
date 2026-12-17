@@ -6,6 +6,16 @@ The current version's release notes are always shown in [README.md](./README.md)
 
 ---
 
+## v2.18.1
+
+The browser checks for updates every ten seconds while idle. It merges separate edits and asks you to choose when the same field changes. Failed saves stay visible with a retry action. Bulk releases are scoped to the selected network and require confirmation.
+
+Updates preserve the prior build and dependencies for rollback. The release workflow checks tests and the production build before publication. Spreadsheet parsing now uses SheetJS 0.20.3 and the build uses Vite 6.4.6.
+
+The web session uses GET and PUT /api/ips?sync=1 with a revision, data and networks. A stale revision returns 409 with the latest snapshot. API-key clients continue using API 1.2. Send expectedLastModified on PATCH when available and handle 409 by reloading before merging. Browser edits now advance lastModified.
+
+---
+
 ## v2.18.0
 
 **A maintenance flag**

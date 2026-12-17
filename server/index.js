@@ -602,18 +602,27 @@ app.get('/api/capabilities', (req, res) => {
   });
 });
 
-// IP data
+// The web client opts into atomic saves. Existing API key clients keep the original contract.
+const inventory = require('./lib/inventory');
 app.get('/api/ips', (req, res) => {
+  if (!req.apiKey && req.query.sync === '1') return res.json(inventory.snapshot());
   const data = dbGet('ip_data');
   if (data && req.apiKey) return res.json({ data: data.map(decorateEntry) });
   res.json({ data }); // null if not yet saved — client falls back to hardcoded defaults
 });
 
 app.put('/api/ips', (req, res) => {
+  if (!req.apiKey && req.query.sync === '1') {
+    const result = inventory.commit.immediate(req, recordEvent);
+    return res.status(result.status).json(result.body);
+  }
   if (!Array.isArray(req.body)) {
     return res.status(400).json({ error: 'Expected an array of IP entries' });
   }
-  dbSet('ip_data', req.body);
+  if (req.body.some(row => !row?.ip || ('maintenance' in row && typeof row.maintenance !== 'boolean'))) {
+    return res.status(400).json({ error: 'Invalid IP entry or maintenance flag' });
+  }
+  dbSet('ip_data', inventory.stampEntries(dbGet('ip_data') || [], req.body, recordEvent, req));
   res.json({ ok: true });
 });
 
@@ -1166,7 +1175,8 @@ app.patch('/api/ips/:ip', (req, res) => {
       + 'and would silently suppress offline alerts for this device.');
   }
 
-  const updated = { ...current, ...changes, ip: current.ip, lastModified: new Date().toISOString() };
+  const modified = Math.max(Date.now(), (Date.parse(current.lastModified) || 0) + 1);
+  const updated = { ...current, ...changes, ip: current.ip, lastModified: new Date(modified).toISOString() };
   data[idx] = updated;
   dbSet('ip_data', data);
   recordEvent({ type: 'entry.updated', message: `Entry ${updated.ip} updated`, meta: { ip: updated.ip, fields: Object.keys(changes) }, req });
@@ -1233,6 +1243,9 @@ app.post('/api/import', (req, res) => {
     return res.status(400).json({ error: 'Expected rows array' });
   }
 
+  if (rows.some(row => !row?.ip || ('maintenance' in row && typeof row.maintenance !== 'boolean'))) {
+    return res.status(400).json({ error: 'Invalid IP entry or maintenance flag' });
+  }
   const sortByIp = (arr) =>
     arr.sort((a, b) => {
       const aO = parseInt((a.ip || '').split('.')[3] || 0);
@@ -1240,14 +1253,15 @@ app.post('/api/import', (req, res) => {
       return aO - bO;
     });
 
+  const saveImport = data => dbSet('ip_data', inventory.stampEntries(dbGet('ip_data') || [], data, recordEvent, req));
   if (mode === 'replace') {
     if (networkId) {
       // Replace only entries belonging to this network; leave other networks intact
       const current = dbGet('ip_data') || [];
       const others = current.filter(r => r.networkId !== networkId);
-      dbSet('ip_data', sortByIp([...others, ...rows]));
+      saveImport(sortByIp([...others, ...rows]));
     } else {
-      dbSet('ip_data', sortByIp(rows));
+      saveImport(sortByIp(rows));
     }
     return res.json({ imported: rows.length, skipped: 0, errors: [] });
   }
@@ -1257,7 +1271,7 @@ app.post('/api/import', (req, res) => {
   const ipMap = new Map(current.map(r => [r.ip, r]));
   rows.forEach(r => ipMap.set(r.ip, r));
   const merged = sortByIp(Array.from(ipMap.values()));
-  dbSet('ip_data', merged);
+  saveImport(merged);
   res.json({ imported: rows.length, skipped: 0, errors: [] });
 });
 
@@ -1952,7 +1966,8 @@ app.post('/api/update/start', requireAuth, (req, res) => {
 
   // Service runs as root inside the LXC — invoke the update script directly.
   const child = require('child_process').spawn(
-    '/usr/bin/bash', [UPDATE_SCRIPT, '--api-mode'],
+    // Run outside this service's cgroup so restart cannot kill the recovery check.
+    '/usr/bin/systemd-run', ['--pipe', '--wait', '--collect', '/usr/bin/bash', UPDATE_SCRIPT, '--api-mode'],
     { stdio: ['ignore', 'pipe', 'pipe'] }
   );
 
@@ -1960,6 +1975,7 @@ app.post('/api/update/start', requireAuth, (req, res) => {
     const text = data.toString();
     text.split('\n').filter(l => l.trim()).forEach(broadcastUpdate);
   };
+  child.on('error', error => broadcastUpdate('FAIL:' + error.message));
   child.stdout.on('data', onLine);
   child.stderr.on('data', onLine);
 
@@ -2252,6 +2268,7 @@ async function runProxmoxSync() {
 
       if (Object.keys(changes).length > 0) {
         existing.updatedAt = new Date().toISOString();
+        existing.lastModified = existing.updatedAt;
         // Prepend to per-entry change history (same format as manual edits)
         if (!existing.history) existing.history = [];
         existing.history.unshift({ at: existing.updatedAt, by: 'proxmox-sync', changes });

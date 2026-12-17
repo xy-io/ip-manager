@@ -1,3 +1,4 @@
+import { requestSnapshot, useInventory } from './shared/useInventory';
 import React, { useState, useMemo, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { Search, Server, Monitor, Wifi, HardDrive, Camera, Shield, Globe, Filter, X, MapPin, Cpu, Box, CircleDot, ChevronDown, ChevronUp, Copy, Check, Zap, Download, Edit3, Plus, Trash2, Save, AlertCircle, Settings, Upload, FileText, AlertTriangle, CheckCircle, ChevronRight, Tag, ArrowUpDown, ArrowUp, ArrowDown, HelpCircle, LogOut, Moon, Sun, MoreHorizontal, Terminal, RotateCw, Wrench } from 'lucide-react';
 import { loadXLSX, APP_VERSION, useModalA11y, matchesStatusFilter, countsAsOffline, DEFAULT_NETWORK_CONFIG, ipOrdinal, rangeOrdinal, subnetOctetCount, isInDHCPRange, parseCIDR } from './shared/common';
@@ -3643,29 +3644,11 @@ function loadIpData() {
 // Called whenever any API request gets a 401 — registered by the component on mount.
 let onUnauthenticated = null;
 
-async function detectApi() {
-  try {
-    const res = await fetch('/api/health', { signal: AbortSignal.timeout(2000) });
-    return res.ok;
-  } catch {
-    return false;
-  }
-}
-
 async function apiGet(path) {
   const res = await fetch(path);
   if (res.status === 401) { onUnauthenticated?.(); throw new Error('Unauthorised'); }
   if (!res.ok) throw new Error(`API ${path} returned ${res.status}`);
   return res.json();
-}
-
-async function apiPut(path, body) {
-  const res = await fetch(path, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  if (res.status === 401) { onUnauthenticated?.(); }
 }
 
 // ── Proxmox import modal ──────────────────────────────────────────────────────
@@ -5347,7 +5330,7 @@ export default function IPAddressManager() {
   // True when the server reports credentials are still the default admin/admin.
   const [mustChangePassword, setMustChangePassword] = useState(false);
 
-  // Register the global 401 handler so apiGet/apiPut can signal session expiry.
+  // Register the global 401 handler so apiGet can signal session expiry.
   useEffect(() => {
     onUnauthenticated = () => setAuth('none');
     return () => { onUnauthenticated = null; };
@@ -5481,131 +5464,61 @@ export default function IPAddressManager() {
     // appear and a scan updates the badge without a page reload.
   }, [persistMode, auth, showSettings, showWatch]);
 
-  // ── On mount: check auth status, then detect API and load data ───────────────
+  const [loadError, setLoadError] = useState('');
+  const { install, sync: loadData, status: saveStatus, error: saveError } = useInventory({
+    mode: persistMode, ipData, networks, setIpData, setNetworks,
+    paused: Boolean(editingItem || showSettings || showImport || showProxmoxImport || showARPScan),
+  });
+
   useEffect(() => {
-    (async () => {
-      // Always check auth status first — if the server is up and we're not
-      // logged in, show the login screen immediately.
-      try {
-        const statusRes = await fetch('/api/auth/status');
-        if (statusRes.ok) {
-          const { authenticated, mustChangePassword: mcp } = await statusRes.json();
-          if (!authenticated) {
-            setAuth('none');
-            setPersistMode('local'); // fall back to localStorage while logged out
-            return;
-          }
-          if (mcp) setMustChangePassword(true);
-          setAuth('ok');
-        }
-      } catch {
-        // Server unreachable — skip auth, fall through to localStorage mode
-        setAuth('ok');
-      }
-
-      const hasApi = await detectApi();
-      if (hasApi) {
-        try {
-          const [ipsJson, networksJson] = await Promise.all([
-            apiGet('/api/ips'),
-            apiGet('/api/networks').catch(() => ({ data: null })),
-          ]);
-
-          // ── IP data ──────────────────────────────────────────────────────
-          if (ipsJson.data) {
-            // Migrate legacy entries that have no networkId → assign to net-1
-            const migrated = ipsJson.data.map(item =>
-              item.networkId ? item : { ...item, networkId: 'net-1' }
-            );
-            skipNextSave.current = true; // freshly loaded from the server
-            setIpData(migrated);
-          } else {
-            // First run on this server — push local data up (tagged to net-1)
-            const local = loadIpData().map(item => ({ ...item, networkId: 'net-1' }));
-            await apiPut('/api/ips', local);
-          }
-
-          // ── Networks config ──────────────────────────────────────────────
-          if (networksJson.data && Array.isArray(networksJson.data) && networksJson.data.length > 0) {
-            setNetworks(networksJson.data);
-            setActiveNetworkId(networksJson.data[0].id);
-          } else {
-            // Try migrating old single-config endpoint
-            const configJson = await apiGet('/api/config').catch(() => ({ data: null }));
-            const migrated = configJson?.data
-              ? [{ ...DEFAULT_NETWORK_CONFIG, ...configJson.data, id: 'net-1' }]
-              : [{ ...DEFAULT_NETWORK_CONFIG }];
-            setNetworks(migrated);
-            await apiPut('/api/networks', migrated);
-          }
-
-          setPersistMode('api');
-        } catch {
-          setPersistMode('local');
-        }
-      } else {
-        // No API — load from localStorage with migration
-        const savedNetworks = loadNetworks();
-        const savedIps = loadIpData().map(item => ({ ...item, networkId: item.networkId || 'net-1' }));
-        setIpData(savedIps);
-        setNetworks(savedNetworks);
-        setActiveNetworkId(savedNetworks[0]?.id || 'net-1');
+    let cancelled = false;
+    async function start() {
+      const response = await fetch('/api/auth/status', { signal: AbortSignal.timeout(10000) });
+      if (cancelled) return;
+      if (response.status === 404 || (response.ok && response.headers.get('content-type')?.includes('text/html'))) {
+        const saved = loadNetworks();
+        setNetworks(saved);
+        setActiveNetworkId(saved[0]?.id || 'net-1');
+        setIpData(loadIpData().map(row => ({ ...row, networkId: row.networkId || 'net-1' })));
         setPersistMode('local');
+        setAuth('ok');
+        return;
       }
-    })();
-  }, []);
-
-  // Debounce handle for saves, and a one-shot guard that suppresses the save
-  // which would otherwise fire immediately after loading state from the server.
-  const saveTimer = useRef(null);
-  const skipNextSave = useRef(false);
-
-  // ── Refresh entries from the server ─────────────────────────────────────────
-  // Used after a Proxmox sync, which can add or change entries behind our back.
-  const loadData = useCallback(async () => {
-    if (persistMode !== 'api') return;
-    try {
-      const json = await apiGet('/api/ips');
-      if (json && Array.isArray(json.data)) {
-        skipNextSave.current = true; // this is server state, don't echo it back
-        setIpData(json.data.map(item => (item.networkId ? item : { ...item, networkId: 'net-1' })));
+      if (!response.ok) throw new Error('Cannot check login');
+      const session = await response.json();
+      if (!session.authenticated) return setAuth('none');
+      if (session.mustChangePassword) {
+        setMustChangePassword(true);
+        setAuth('ok');
+        return;
       }
-    } catch {
-      // Leave the current view in place if the refresh fails.
+      let { snapshot } = await requestSnapshot();
+      if (!snapshot.networks?.length || snapshot.data === null) {
+        const config = snapshot.networks?.length ? null : await apiGet('/api/config');
+        if (cancelled) return;
+        const result = await requestSnapshot({
+          revision: snapshot.revision,
+          data: snapshot.data ?? loadIpData().map(row => ({ ...row, networkId: 'net-1' })),
+          networks: config ? [{ ...DEFAULT_NETWORK_CONFIG, ...config.data, id: 'net-1' }] : snapshot.networks,
+        });
+        snapshot = result.snapshot;
+      }
+      if (cancelled) return;
+      if (!Array.isArray(snapshot.data) || !snapshot.networks?.length) throw new Error('Incomplete inventory');
+      install(snapshot);
+      setActiveNetworkId(snapshot.networks[0].id);
+      setPersistMode('api');
+      setAuth('ok');
     }
-  }, [persistMode]);
+    start().catch(error => { if (!cancelled) setLoadError(error.message); });
+    return () => { cancelled = true; };
+  }, [install]);
 
-  // ── Auto-save IP data ───────────────────────────────────────────────────────
-  // Debounced, so a burst of edits produces one write rather than one per
-  // keystroke, and skipped immediately after loading server state — otherwise
-  // the first render would push what we just received straight back, which is
-  // how a concurrent Proxmox sync used to get overwritten.
   useEffect(() => {
-    if (persistMode === 'loading') return;
-    if (skipNextSave.current) { skipNextSave.current = false; return; }
-
-    if (persistMode !== 'api') {
-      try { localStorage.setItem('ip-manager-ip-data', JSON.stringify(ipData)); } catch {}
-      return;
+    if (networks.length && !networks.some(network => network.id === activeNetworkId)) {
+      setActiveNetworkId(networks[0].id);
     }
-
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => {
-      apiPut('/api/ips', ipData).catch(() => {});
-    }, 600);
-
-    return () => clearTimeout(saveTimer.current);
-  }, [ipData, persistMode]);
-
-  // ── Auto-save networks array ────────────────────────────────────────────────
-  useEffect(() => {
-    if (persistMode === 'loading') return;
-    if (persistMode === 'api') {
-      apiPut('/api/networks', networks).catch(() => {});
-    } else {
-      try { localStorage.setItem('ip-manager-networks', JSON.stringify(networks)); } catch {}
-    }
-  }, [networks, persistMode]);
+  }, [networks, activeNetworkId]);
 
   // ── Keyboard shortcuts ──────────────────────────────────────────────────────
   useEffect(() => {
@@ -5885,7 +5798,7 @@ export default function IPAddressManager() {
   // IP data scoped to the active network.
   // Backward compat: entries without a networkId are treated as belonging to net-1.
   const networkIpData = useMemo(
-    () => ipData.filter(item => !item.networkId || item.networkId === activeNetworkId),
+    () => ipData.filter(item => (item.networkId || 'net-1') === activeNetworkId),
     [ipData, activeNetworkId]
   );
 
@@ -6160,6 +6073,9 @@ export default function IPAddressManager() {
   const [selectedIPs, setSelectedIPs] = useState(new Set());
   const [showBulkEdit, setShowBulkEdit] = useState(false);
 
+  useEffect(() => { setSelectedIPs(new Set()); setShowBulkEdit(false); }, [activeNetworkId]);
+  const isSelected = item => (item.networkId || 'net-1') === activeNetworkId && selectedIPs.has(item.ip);
+
   const toggleSelect = (ip, e) => {
     e.stopPropagation();
     setSelectedIPs(prev => {
@@ -6175,7 +6091,7 @@ export default function IPAddressManager() {
   const handleBulkEdit = ({ addTags, setType, setLocation }) => {
     const now = new Date().toISOString();
     setIpData(prev => prev.map(item => {
-      if (!selectedIPs.has(item.ip)) return item;
+      if (!isSelected(item)) return item;
       const updated = { ...item, updatedAt: now };
       if (addTags?.length) updated.tags = [...new Set([...(item.tags || []), ...addTags])];
       if (setType)     updated.type     = setType;
@@ -6191,7 +6107,8 @@ export default function IPAddressManager() {
   };
 
   const handleBulkRelease = () => {
-    setIpData(prev => prev.filter(item => !selectedIPs.has(item.ip)));
+    if (!window.confirm('Release ' + selectedIPs.size + ' selected IPs on ' + networkConfig.networkName + '?')) return;
+    setIpData(prev => prev.filter(item => !isSelected(item)));
     setHasChanges(true);
     clearSelection();
   };
@@ -6201,9 +6118,10 @@ export default function IPAddressManager() {
     const originalIp = editingItem?.ip;
     const newIp = updatedItem.ip;
     const ipChanged = originalIp && newIp && originalIp !== newIp;
-    const stamped = { ...updatedItem, updatedAt: now };
+    const stamped = { ...updatedItem, networkId: activeNetworkId, updatedAt: now };
     setIpData(prev => {
-      let data = [...prev];
+      const otherNetworks = prev.filter(row => (row.networkId || 'net-1') !== activeNetworkId);
+      let data = prev.filter(row => (row.networkId || 'net-1') === activeNetworkId);
 
       if (ipChanged) {
         // ── IP address reassignment ──────────────────────────────────────────
@@ -6279,7 +6197,7 @@ export default function IPAddressManager() {
         }
       }
 
-      return data;
+      return [...otherNetworks, ...data];
     });
     setHasChanges(true);
     setEditingItem(null);
@@ -6290,7 +6208,7 @@ export default function IPAddressManager() {
     // Remove the entry entirely — free IPs are now derived from the static
     // range minus ipData, so deleting is all that's needed to return it to
     // the free pool.
-    setIpData(prev => prev.filter(item => item.ip !== ip));
+    setIpData(prev => prev.filter(item => item.ip !== ip || (item.networkId || 'net-1') !== activeNetworkId));
     setHasChanges(true);
     setEditingItem(null);
     setExpandedCard(null);
@@ -6336,36 +6254,22 @@ export default function IPAddressManager() {
   const handleImport = async (rows, mode) => {
     // Tag all incoming rows with the active network
     const taggedRows = rows.map(r => ({ ...r, networkId: activeNetworkId }));
-
-    if (persistMode === 'api') {
-      try {
-        await fetch('/api/import', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ rows: taggedRows, mode, networkId: activeNetworkId }),
-        });
-        // Refresh from server so UI is in sync
-        const fresh = await apiGet('/api/ips');
-        if (fresh.data) setIpData(fresh.data);
-      } catch {}
+    if (mode === 'replace') {
+      // Replace only entries belonging to the active network; keep other networks intact
+      setIpData(prev => [
+        ...prev.filter(item => (item.networkId || 'net-1') !== activeNetworkId),
+        ...taggedRows,
+      ]);
     } else {
-      if (mode === 'replace') {
-        // Replace only entries belonging to the active network; keep other networks intact
-        setIpData(prev => [
-          ...prev.filter(item => item.networkId !== activeNetworkId),
-          ...taggedRows,
-        ]);
-      } else {
-        setIpData(prev => {
-          const map = new Map(prev.map(r => [r.ip, r]));
-          taggedRows.forEach(r => map.set(r.ip, r));
-          return Array.from(map.values()).sort((a, b) =>
-            ipOrdinal(a.ip, networkConfig.subnet) - ipOrdinal(b.ip, networkConfig.subnet)
-          );
-        });
-      }
-      setHasChanges(true);
+      setIpData(prev => {
+        const map = new Map(prev.map(r => [(r.networkId || 'net-1') + '/' + r.ip, r]));
+        taggedRows.forEach(r => map.set(activeNetworkId + '/' + r.ip, r));
+        return Array.from(map.values()).sort((a, b) =>
+          ipOrdinal(a.ip, networkConfig.subnet) - ipOrdinal(b.ip, networkConfig.subnet)
+        );
+      });
     }
+    setHasChanges(true);
   };
 
   // ── Multi-network management ────────────────────────────────────────────────
@@ -6393,12 +6297,12 @@ export default function IPAddressManager() {
     if (networks.length <= 1) return;
     const remaining = networks.filter(n => n.id !== activeNetworkId);
     setNetworks(remaining);
-    setIpData(prev => prev.filter(item => item.networkId !== activeNetworkId));
+    setIpData(prev => prev.filter(item => (item.networkId || 'net-1') !== activeNetworkId));
     setActiveNetworkId(remaining[0]?.id || 'net-1');
     setShowSettings(false);
   };
 
-  const hasActiveFilters = searchTerm || selectedType || selectedLocation || selectedTag;
+  const hasActiveFilters = selectedStatus || searchTerm || selectedType || selectedLocation || selectedTag;
 
   // Use networkConfig-aware versions of the helper functions
   const isInDHCPRangeConfig = (ip) => {
@@ -6412,6 +6316,9 @@ export default function IPAddressManager() {
   };
 
   // Show login screen while checking or when unauthenticated
+  if (loadError) return <div role="alert" className="p-8 text-center">
+    Inventory unavailable · {loadError} <button className="underline" onClick={() => window.location.reload()}>Retry</button>
+  </div>;
   if (auth === 'checking') {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">
@@ -6431,6 +6338,9 @@ export default function IPAddressManager() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100">
+      {saveError && <div role="alert" className="sticky top-0 z-50 p-3 bg-amber-100 text-center text-amber-950">
+        {saveError} <button className="underline font-semibold" onClick={loadData}>Retry</button>
+      </div>}
       {/* Settings Modal */}
       {showBulkEdit && (
         <BulkEditModal
@@ -6456,7 +6366,7 @@ export default function IPAddressManager() {
           onOpenWatch={() => { setShowSettings(false); setShowWatch(true); }}
           onClear={() => {
             // Only clear IP entries that belong to the active network
-            setIpData(prev => prev.filter(item => item.networkId !== activeNetworkId));
+            setIpData(prev => prev.filter(item => (item.networkId || 'net-1') !== activeNetworkId));
             setHasChanges(true);
             setShowSettings(false);
           }}
@@ -6860,7 +6770,7 @@ export default function IPAddressManager() {
               {persistMode === 'api' && (
                 <div className="flex items-center gap-1 px-2 py-0.5 bg-emerald-50 text-emerald-700 rounded-md text-xs font-medium border border-emerald-200 whitespace-nowrap" title="Data stored in SQLite on the server — shared across all users">
                   <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 flex-shrink-0" />
-                  SQLite
+                  {saveError ? 'Sync paused' : saveStatus}
                 </div>
               )}
               {persistMode === 'local' && (
@@ -7262,7 +7172,7 @@ export default function IPAddressManager() {
                 for a feature nobody is using is just clutter. It turns amber
                 when a flagged host is answering again, which is the prompt to
                 clear the flag before it becomes an alert silenced for ever. */}
-            {stats.maintenance > 0 && (
+            {(stats.maintenance > 0 || selectedStatus === 'maintenance') && (
               <button
                 onClick={() => setSelectedStatus(selectedStatus === 'maintenance' ? '' : 'maintenance')}
                 aria-pressed={selectedStatus === 'maintenance'}
@@ -7335,7 +7245,7 @@ export default function IPAddressManager() {
         <p className="text-sm text-slate-500">
           Showing {filteredData.length} of {showReserved ? allDisplayData.length : stats.active + stats.freeStatic} addresses
           {hasChanges && persistMode !== 'api' && <span className="ml-2 text-amber-600">• Changes pending export</span>}
-          {persistMode === 'api' && <span className="ml-2 text-emerald-600">• Auto-saved to SQLite</span>}
+          {persistMode === 'api' && <span className="ml-2 text-emerald-600">• {saveError || saveStatus}</span>}
         </p>
       </div>
 
@@ -8102,7 +8012,7 @@ export default function IPAddressManager() {
           <div className="text-center py-12">
             <Filter className="w-12 h-12 text-slate-300 mx-auto mb-4" />
             <h3 className="text-lg font-medium text-slate-700 mb-1">
-              {selectedStatus === 'offline' ? 'Everything is responding' : 'No results found'}
+              {selectedStatus === 'offline' && !stats.offline ? 'No offline devices' : 'No results found'}
             </h3>
             <p className="text-slate-500">Try adjusting your search or filters</p>
           </div>
