@@ -1,90 +1,67 @@
-# Roadmap
+# IP Address Manager roadmap
 
-Ideas and planned improvements for IP Address Manager. This is a living document — items move into releases as they're implemented.
+**Current release [v2.19.0](https://github.com/xy-io/ip-manager/releases/tag/v2.19.0)** · Updated 17 December 2026
 
-Items are roughly ordered by priority but nothing here is a firm commitment or timeline.
+[All devices](./wiki/All-Devices.md) brings managed addresses, the latest ARP scan and optional Pi-hole DHCP leases into one view. The dashboard keeps the existing device cards, remembers layout and filters, and supports bulk tag removal. The safer web and iOS saves introduced in v2.18.1 remain in place.
 
----
+## Proposed releases
 
-## Next release
+These are suggested targets. Scope and version numbers may change, and no release dates are set.
 
-Known defects and hardening work, in the order they should be tackled. These come ahead of new features.
+| Target | Focus | What users should see |
+| --- | --- | --- |
+| **v2.19.1** | Discovery and usability | When the next scan will run and how fresh each result is |
+| **v2.20.0** | Network Watch phase 2 | Optional alerts tailored to each device |
+| **v2.21.0** | Network Watch phase 3 | One incident for a shared outage, with affected devices listed |
 
-### Maintainability — frontend split remains
-The server split shipped in v2.5.0. `src/IPAddressManager.jsx` has not been fully split, though v2.12.0 moved eight modals out (~10,500 → ~9,600 lines in the main file).
+### v2.19.1 — Discovery and usability
 
-The blocker was that a frontend extraction could only be verified as far as "it still builds". **v2.12.0 addressed that**: `npm run check:modals` renders each extracted component server-side and fails on a missing reference — it caught three modals that compiled cleanly and would have opened blank. Extending that harness to cover more components is the prerequisite for going further.
+Today the last ARP scan is held in memory. After a server restart, discovered devices can disappear from All devices until another scan completes.
 
-What remains in the main file is the application shell, the entry table and the edit and settings modals, which hold shared state and are harder to lift out than the leaf modals were.
+- Show the last successful scan and next scheduled run. Distinguish disabled scanning, waiting for the first scan, a failed scan and a successful scan with no results.
+- Keep the last successful snapshot across restarts. Show its timestamp and flag stale results so users can judge whether a device is still present.
+- Make it easier to filter by source and see where inventory, ARP and DHCP disagree.
+- Show Proxmox state and ping reachability separately. A running VM can be unreachable, and a device that has never been checked should appear as unknown.
 
-### Performance — what is left
-Bundle size was the only user-visible performance problem, and v2.6.0 halved it by loading `xlsx` and `qrcode` on demand. What remains is not urgent at present scale:
+### v2.20.0 — Optional Network Watch alerts
 
-- **Memoise list rows** — three status polls a minute each re-render all entries. At 87 entries this is tens of milliseconds and imperceptible; it matters north of ~500 entries or on older hardware. Needs the card and row components extracted first.
-- **Virtualise long lists** — same trigger point, same prerequisite.
+[Network Watch](./wiki/Network-Watch.md) has recorded device history since v2.11.0. Adding a discovered device to inventory shipped in v2.15.0. The next step is to let users decide which changes warrant a notification.
 
-Debounced saves shipped in v2.4.0.
+- Keep new alerts off by default. Let users mark trusted devices and opt into new-device notices.
+- Set expectations per device — always on, intermittent or ignored. Respect maintenance mode and allow a configurable number of consecutive failed checks before alerting.
+- Offer severity levels, per-device notification preferences and a daily summary.
 
----
+### v2.21.0 — Group related outages
 
-## Planned
+- Use topology dependencies to identify a likely common cause. If a switch goes offline, send one incident listing the affected devices and suppress duplicate alerts for that outage.
+- Explore using device history to distinguish an unusual outage from a laptop's normal absence.
 
-### Passkey / WebAuthn authentication
-Replace (or supplement) the username/password login with passkey support. Passkeys are phishing-resistant, require no password to remember, and are natively supported by all modern browsers and operating systems. The implementation would store a public key and credential ID per user, handle the WebAuthn challenge-response handshake, and fall back gracefully to password login for browsers that don't support it.
+## Ongoing engineering work
 
-Session expiry and login throttling shipped in v2.4.0.
+- Extend component rendering tests before extracting more of the entry list, editor and settings from the main frontend. Preserve the current card layout and information.
+- Profile large inventories during status updates. Test memoised rows first and consider list virtualisation if scrolling remains slow.
+- Follow the [release checklist](./wiki/Release-Checklist.md) and check existing iOS clients can still read, edit and save entries, including when a web edit overlaps.
 
-### Multi-user support
-Currently single-user. Allow multiple named accounts with role-based access (read-only viewer vs. full admin). Useful for shared home lab environments.
+## Longer-term priorities
 
-### IPv6 support
-First-class support for IPv6 addresses and subnets alongside the existing IPv4 management.
+| Priority | Work | Scope |
+| --- | --- | --- |
+| High | Passkeys | WebAuthn sign-in with a password fallback |
+| High | Multi-user access | Named administrator and read-only accounts |
+| Medium | IPv6 | Manage IPv6 addresses and subnets alongside IPv4 |
 
----
+**Under consideration** — SNMP discovery for managed switches and routers, rogue DHCP detection, and better recognition of devices that change their MAC address.
 
-### Network Watch — phases 2 and 3
-Phase 1 (the device ledger) shipped in **v2.11.0**. What remains:
+### iOS coordination
 
-**Phase 2 — alerting.** Per-device expectations, graded severity, confirmation counts before anything fires, and digest delivery. Still opt-in, still off by default.
+The native app is developed separately. The [iOS compatibility guide](./wiki/iOS-Client-Handover.md) covers the current server interface. Two ideas need agreement with the app team before scheduling work.
 
-**Phase 3 — correlated incidents.** Group alerts by root cause using the dependency graph, so a failed switch produces one notification naming the affected devices rather than one per device. Plus behavioural baselining from device history, so "this has been up for 60 days and just dropped" is treated differently from a laptop that comes and goes.
-
-**Later — rogue DHCP detection.** Useful and self-contained, but a separate scanning mechanism with its own risks.
-
-The original assessment, for reference:
-
-**Opt-in, off by default.** A monitoring layer that answers what Pi.Alert answers — *is something on my network that should not be there?* — using everything the app already knows, rather than a MAC ledger alone.
-
-The differentiators, none of which are available to a MAC-only tool: alerts **grouped by root cause** using the v2.9.0 dependency graph (one "switch offline, 30 devices affected" instead of thirty notifications); **identity by correlation** across MAC, vendor, mDNS name and services, so a phone with a fresh randomised MAC is recognised rather than reported as an intruder; **per-device expectations** instead of one global "always connected" flag; and **graded severity**, so an unknown device in the static range is treated differently from one in the DHCP pool.
-
-Needs one new persistent structure — a device ledger — with a pruning policy for randomised MACs decided up front, and exclusion from support bundles.
-
-Full design, including the notification policy and phasing, in [wiki/Network-Watch-Design.md](./wiki/Network-Watch-Design.md).
-
----
-
-## Under Consideration
-
-- **SNMP discovery** — passive discovery via SNMP for managed switches and routers (mDNS shipped in v2.10.0)
-
----
-
-## Not planned here — iOS client
-
-The native iOS app is developed separately and is **not** part of this roadmap. Requirements will arrive as specific requests.
-
-Recorded only so the context is not lost if that happens:
-
-- **APNs push** — server-side Apple Push Notification support, so alerts reach the app when it is closed. Needs device-token registration and removal endpoints, per-device preferences, and payloads carrying an event id, type, IP or domain, title and body. The v2.2.0 event system already detects and deduplicates the relevant transitions, so this would be a delivery channel rather than new detection logic. Also needs an Apple Developer account and push key, and the payload shape agreed with whoever builds the app. `GET /api/capabilities` reports `pushNotifications: false`.
-- **Three endpoints Siri intents would want** — search entries by name, a merged per-device status view (entry plus ping plus health in one call, currently three), and a next-free-IP endpoint (that calculation lives only in the web frontend today).
-
-Nothing here is being built unless asked for.
-
----
+- **Apple push notifications** would require device registration and removal, delivery preferences and a shared notification format.
+- **Siri shortcuts** could use server endpoints for name search, combined device status and the next available IP address.
 
 ## Completed
 
-The browser also remembers the dark mode setting. See [CHANGELOG.md](./CHANGELOG.md) for release history.
+See the [changelog](./CHANGELOG.md) for full release notes.
 
 | Version | Feature |
 |---------|---------|
