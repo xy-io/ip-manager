@@ -409,7 +409,7 @@ function HelpModal({ onClose }) {
         <P>Both the interval and bandwidth cap can be overridden in settings. You can also pin a specific network interface (e.g. <code className="font-mono bg-slate-100 px-1 rounded text-xs">eth0</code>) if the server has multiple interfaces.</P>
 
         <H3>Requirements</H3>
-        <P>Background discovery uses <code className="font-mono bg-slate-100 px-1 rounded text-xs">arp-scan</code>, the same tool used by the manual ARP Scan. If it's not installed or lacks raw socket capability, the scan will silently skip and log an error. Run the update script (<code className="font-mono bg-slate-100 px-1 rounded text-xs">ip-manager-update</code>) to install and configure it automatically.</P>
+        <P>The dashboard shows when discovery last completed and when the next scan is due. Background discovery uses <code className="font-mono bg-slate-100 px-1 rounded text-xs">arp-scan</code>, the same tool used by the manual ARP Scan. If it's not installed or lacks raw socket capability, the dashboard reports the failure and retains the previous complete scan. Run the update script (<code className="font-mono bg-slate-100 px-1 rounded text-xs">ip-manager-update</code>) to install and configure it automatically.</P>
       </div>
     ),
 

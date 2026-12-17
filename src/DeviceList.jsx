@@ -1,6 +1,6 @@
 import React from 'react';
 
-export default function DeviceList({ rows, overview, sort, icon, add, copy, copied }) {
+export default function DeviceList({ rows, overview, ping = {}, vm = {}, sort, icon, add, copy, copied }) {
   const scan = overview.scannedAt && new Date(overview.scannedAt).toLocaleString();
   return (
     <section aria-label="All devices" className="rounded-xl border border-slate-200 bg-white overflow-hidden">
@@ -30,10 +30,17 @@ export default function DeviceList({ rows, overview, sort, icon, add, copy, copi
               {copied === row.hostname ? 'Copied' : row.hostname}
             </button>}
             <div className="text-xs text-slate-500 break-all">{row.mac}</div>
+            <div className="text-xs text-slate-500">
+              {row.maintenance ? 'Maintenance' : ping[row.ip] === 'down' ? 'Ping unreachable' :
+                ping[row.ip] === 'up' ? 'Responding' : 'Reachability unknown'}
+              {vm[row.ip]?.status && ' · VM ' + vm[row.ip].status}
+            </div>
           </div>
           <div className="flex flex-wrap gap-1">
             {row.sources.map(source => <span key={source} className="text-xs text-slate-600 bg-slate-100 rounded px-2 py-1">{source}</span>)}
-            {row.macConflict && <span className="text-xs text-amber-700">MAC mismatch</span>}
+            {row.macConflict && <span className="text-xs text-amber-700">MAC mismatch
+              {row.observations.map(o=><span className="block" key={o.source+o.mac}>{o.source} {o.mac}</span>)}
+            </span>}
           </div>
           {!row.managed && <button className="justify-self-end rounded-lg px-3 py-2 text-xs font-medium text-white bg-teal-700" onClick={() => add(row)}>Add to inventory</button>}
         </div>

@@ -2,6 +2,31 @@ const crypto = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
 const { db, dbGet, dbSet } = require('./db');
 
+function validDeadline(value) {
+  return value == null || (typeof value === 'string' &&
+    /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(value) &&
+    Number.isFinite(Date.parse(value)));
+}
+
+// Never retain an old deadline when a client clears maintenance.
+function normaliseMaintenance(row) {
+  if (row.maintenance === true || !('maintenanceUntil' in row)) return row;
+  const { maintenanceUntil, ...rest } = row;
+  return rest;
+}
+
+const expireMaintenance = db.transaction((recordEvent, now = Date.now()) => {
+  const rows = dbGet('ip_data');
+  if (!Array.isArray(rows)) return;
+  let changed = false;
+  const next = rows.map(row => {
+    if (row.maintenance !== true || !(Date.parse(row.maintenanceUntil) <= now)) return row;
+    changed = true;
+    return { ...row, maintenance: false };
+  });
+  if (changed) dbSet('ip_data', stampEntries(rows, next, recordEvent));
+});
+
 function snapshot() {
   const data = dbGet('ip_data');
   const networks = dbGet('networks');
@@ -14,6 +39,10 @@ function stampEntries(previous, rows, recordEvent, req) {
   const old = new Map(previous.map(row => [key(row), row]));
   return rows.map(row => {
     const before = old.get(key(row));
+    if (row.maintenance && before?.maintenanceUntil && !('maintenanceUntil' in row)) {
+      row = { ...row, maintenanceUntil: before.maintenanceUntil };
+    }
+    row = normaliseMaintenance(row);
     if (isDeepStrictEqual(before, row)) return before;
     const enabled = row.maintenance === true;
     if (enabled !== (before?.maintenance === true)) {
@@ -34,7 +63,7 @@ const commit = db.transaction((req, recordEvent) => {
   const { revision, data, networks } = req.body;
   if (current.revision !== revision) return { status: 409, body: current };
   if (!Array.isArray(networks) || !networks.length || networks.some(n => !n?.id) ||
-      !Array.isArray(data) || data.some(row => !row?.ip ||
+      !Array.isArray(data) || data.some(row => !row?.ip || !validDeadline(row.maintenanceUntil) ||
         ('maintenance' in row && typeof row.maintenance !== 'boolean'))) {
     return { status: 400, body: { error: 'Invalid inventory or network configuration' } };
   }
@@ -46,4 +75,4 @@ const commit = db.transaction((req, recordEvent) => {
   return { status: 200, body: snapshot() };
 });
 
-module.exports = { snapshot, commit, stampEntries };
+module.exports = { snapshot, commit, stampEntries, validDeadline, normaliseMaintenance, expireMaintenance };

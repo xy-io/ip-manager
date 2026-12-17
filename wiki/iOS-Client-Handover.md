@@ -1,6 +1,6 @@
 # iOS client handover
 
-Everything the server gained between **v2.3.0** (the last release shaped specifically for a native client) and **v2.19.0**, written for whoever is building the iOS app.
+Everything the server gained between **v2.3.0** (the last release shaped specifically for a native client) and **v2.20.0**, written for whoever is building the iOS app.
 
 The native app is developed separately and is not planned here. This page exists so that work does not have to reverse-engineer the server.
 
@@ -15,7 +15,7 @@ GET /api/capabilities
 ```json
 {
   "apiVersion": "1.2",
-  "serverVersion": "2.19.0",
+  "serverVersion": "2.20.0",
   "capabilities": {
     "inventory": true, "networks": true, "ping": true, "serviceHealth": true,
     "domains": true, "domainWrite": true, "arpScan": true, "arpPresence": true,
@@ -269,7 +269,7 @@ Three things are worth copying rather than reinventing:
 
 - **Maintenance is its own state, not a kind of online.** The host genuinely is not responding; reporting it as online would be a different lie. Give it a third colour — the web client uses an amber wrench against red and green.
 - **`ping` still reports the truth.** The flag changes how a device is *counted* and *alerted on*, never what the server observed. Both fields are on `/api/ha/devices`.
-- **Nothing expires the flag, and the client should not expire it either.** An automatic clear resumes alerting at a moment the user did not choose. Instead detect `maintenance === true && ping === 'up'` and prompt to clear it — a flagged device that is answering again is the only thing standing between this feature and an alert silenced for ever.
+- Manual maintenance lasts until cleared. For timed maintenance, honour the server boolean and refresh after expiry. Do not clear the flag on a local clock.
 
 Write it with `PATCH /api/ips/:ip` and a **JSON boolean**; the server rejects anything else with `400` rather than coercing, because `"false"` is truthy and would silence the device.
 
@@ -310,3 +310,7 @@ The web session uses GET and PUT /api/ips?sync=1 with a revision, data and netwo
 ## v2.19.0 — All devices and dashboard filters
 
 No native update is required for API 1.2. Continue calling `GET /api/watch/devices` for the ledger. The web dashboard combines inventory, ARP and DHCP through a browser-session query. API keys receive the original ledger shape even with `?overview=1`. The browser remembers its own filters. Device status still comes from ping and the maintenance flag. A DHCP lease alone does not establish reachability.
+
+## v2.20.0 — Dashboard and discovery
+
+The server keeps `apiVersion` 1.2 and all existing routes. Entries support an optional UTC `maintenanceUntil` timestamp. The server clears timed maintenance and advances `lastModified` when the deadline passes. Browser sessions receive `nextScanAt`, `running`, `stale` and `failed` from `GET /api/watch/devices?overview=1`. API keys keep their existing ledger response. Use PATCH for unrelated edits and omit the timer to preserve it. Use null to switch to manual maintenance. Refetch after a 409 before retrying. Favourites and saved views are browser preferences.

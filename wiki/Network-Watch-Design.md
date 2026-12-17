@@ -1,6 +1,6 @@
 # Network Watch — design proposal
 
-> **Status: proposed, not built.** Working name. This document exists to settle the design before any code is written.
+> Historical design notes. The device ledger shipped in v2.11.0. See [Network Watch](Network-Watch) for current behaviour and the [roadmap](https://github.com/xy-io/ip-manager/blob/main/ROADMAP.md) for planned alerting.
 
 An opt-in monitoring layer that answers the question Pi.Alert answers — *is there something on my network that should not be there?* — but answers it with everything IP Manager already knows, rather than with a MAC address alone.
 
@@ -104,7 +104,7 @@ Rules that follow:
 
 ## What this needs that does not exist yet
 
-**A persistent device ledger.** The only real architectural addition. MACs are captured during discovery today but live in `discoveryState.lastResults` — in memory, lost on restart. The ledger records first seen, last seen, observed IPs, vendor, and correlation signals per identity.
+**A persistent device ledger.** The only real architectural addition. Discovery now stores the most recent complete snapshot separately from the ledger. The ledger records first seen, last seen, observed IPs, vendor, and correlation signals per identity.
 
 Design constraints:
 

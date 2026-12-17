@@ -8,3 +8,4 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <IPAddressManager />
   </React.StrictMode>,
 )
+import './dashboard.css'

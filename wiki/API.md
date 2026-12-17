@@ -33,7 +33,7 @@ Grant the narrowest scope that works. Home Assistant only ever reads, so a read-
 ```json
 {
   "apiVersion": "1.2",
-  "serverVersion": "2.19.0",
+  "serverVersion": "2.20.0",
   "capabilities": {
     "inventory": true, "networks": true, "ping": true, "serviceHealth": true,
     "domains": true, "domainWrite": true, "arpScan": true, "arpPresence": true,
@@ -131,7 +131,7 @@ curl -X PATCH https://ipmanager.example.com/api/ips/192.168.0.42 \
 
 **It must be a JSON boolean.** Anything else is rejected with `400` rather than coerced, because the string `"false"` is truthy and would silently suppress every offline alert for that device.
 
-Nothing on the server clears the flag. A client should surface a device that is flagged *and* responding, so the flag does not become a permanently silenced alert — `GET /api/ha/devices` gives both fields needed to detect that.
+From v2.20.0 set `maintenanceUntil` to a UTC ISO timestamp ending in Z alongside `maintenance: true` to schedule an end. Omitting the field on PATCH preserves an existing deadline. Send null for manual maintenance. Setting maintenance to false removes the timer. A client should surface a device that is flagged *and* responding, so the flag does not become a permanently silenced alert — `GET /api/ha/devices` gives both fields needed to detect that.
 
 Setting or clearing it records an `entry.maintenance.on` / `entry.maintenance.off` event in the activity log, so a suppressed alert can be explained after the fact.
 
@@ -310,3 +310,7 @@ The web session uses GET and PUT /api/ips?sync=1 with a revision, data and netwo
 A signed-in web session can request `GET /api/watch/devices?overview=1`. The response contains `enabled` (Pi-hole lookup), `leases`, `leaseError`, `arp`, `scannedAt` and an optional `warning`. This reads the latest discovery results without starting a scan. See [All devices](All-Devices).
 
 API keys always receive the standard Network Watch ledger response, including when the query parameter is present. API version 1.2 and the capability flags are unchanged.
+
+## v2.20.0 — Dashboard and discovery
+
+The server keeps `apiVersion` 1.2 and all existing routes. Entries support an optional UTC `maintenanceUntil` timestamp. The server clears timed maintenance and advances `lastModified` when the deadline passes. Browser sessions receive `nextScanAt`, `running`, `stale` and `failed` from `GET /api/watch/devices?overview=1`. API keys keep their existing ledger response.

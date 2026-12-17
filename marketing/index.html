@@ -345,7 +345,7 @@
 
 <!-- WHAT'S NEW BANNER -->
 <div class="whats-new-bar">
-  <strong>v2.19.0</strong> — See inventory, DHCP leases and ARP results together in All devices.
+  <strong>v2.20.0</strong> — Review devices that need attention and save your favourite views.
   <a href="#changelog">See what's new →</a>
 </div>
 
@@ -379,7 +379,7 @@
   <figure class="screenshot-wrap">
     <div class="screenshot-frame">
       <div class="ss-img active">
-        <img src="screenshots/dashboard-v2.19.png"
+        <img src="screenshots/dashboard-v2.20.png"
              alt="IP Manager cards view with Offline and Maintenance filters, device status, network ranges and service tags"
              width="1440" height="940" loading="eager">
       </div>
@@ -424,7 +424,7 @@
       <div class="feat-card">
         <div class="feat-icon amber">🔧</div>
         <h3>Maintenance Mode</h3>
-        <p>Mark a device Under maintenance during planned work. It leaves the offline count and stops triggering offline alerts. Clear the flag when you are ready; the Maintenance filter reminds you when a flagged device responds again.</p>
+        <p>Mark a device Under maintenance during planned work. It leaves the offline count and stops triggering offline alerts. Set a duration or clear the flag manually when work is complete.</p>
       </div>
 
       <div class="feat-card">
@@ -719,9 +719,9 @@
 
       <div style="background:var(--slate-900);border:1px solid rgba(16,185,129,.3);border-radius:14px;padding:1.5rem;">
         <div style="font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--emerald);margin-bottom:.6rem">Latest release</div>
-        <div style="font-size:1.6rem;font-weight:800;color:#fff;margin-bottom:.35rem;">v2.19.0</div>
-        <div style="font-size:.85rem;font-weight:600;color:#e2e8f0;margin-bottom:.5rem;">All devices and dashboard filters</div>
-        <p style="font-size:.78rem;color:var(--slate-300);line-height:1.6;margin-bottom:1.1rem;">Compare managed entries with the latest ARP scan and Pi-hole DHCP leases. Check where each address came from, add a device to inventory and filter managed devices by status.</p>
+        <div style="font-size:1.6rem;font-weight:800;color:#fff;margin-bottom:.35rem;">v2.20.0</div>
+        <div style="font-size:.85rem;font-weight:600;color:#e2e8f0;margin-bottom:.5rem;">Dashboard and discovery</div>
+        <p style="font-size:.78rem;color:var(--slate-300);line-height:1.6;margin-bottom:1.1rem;">Pin key addresses, review recent edits and investigate possible IP conflicts. View the last complete discovery scan after a restart and choose when maintenance should end.</p>
         <a href="https://github.com/xy-io/ip-manager/releases/latest" target="_blank" rel="noopener"
            style="display:inline-flex;align-items:center;gap:.4rem;font-size:.8rem;font-weight:600;color:var(--emerald);text-decoration:none;">
           View release notes
@@ -735,23 +735,11 @@
           <ul style="list-style:none;display:flex;flex-direction:column;gap:.55rem;">
             <li style="display:flex;align-items:center;gap:.6rem;font-size:.8rem;color:var(--slate-300);">
               <span style="width:6px;height:6px;border-radius:50%;background:var(--emerald);flex-shrink:0"></span>
+              <span><strong style="color:#e2e8f0">v2.19.0</strong> — All devices and dashboard filters</span>
+            </li>
+            <li style="display:flex;align-items:center;gap:.6rem;font-size:.8rem;color:var(--slate-300);">
+              <span style="width:6px;height:6px;border-radius:50%;background:var(--emerald);flex-shrink:0"></span>
               <span><strong style="color:#e2e8f0">v2.18.1</strong> — Safer saves across web and iOS</span>
-            </li>
-            <li style="display:flex;align-items:center;gap:.6rem;font-size:.8rem;color:var(--slate-300);">
-              <span style="width:6px;height:6px;border-radius:50%;background:var(--emerald);flex-shrink:0"></span>
-              <span><strong style="color:#e2e8f0">v2.18.0</strong> — Maintenance mode for planned downtime</span>
-            </li>
-            <li style="display:flex;align-items:center;gap:.6rem;font-size:.8rem;color:var(--slate-300);">
-              <span style="width:6px;height:6px;border-radius:50%;background:var(--emerald);flex-shrink:0"></span>
-              <span><strong style="color:#e2e8f0">v2.13.0</strong> — Optional Pi-hole DHCP names</span>
-            </li>
-            <li style="display:flex;align-items:center;gap:.6rem;font-size:.8rem;color:var(--slate-300);">
-              <span style="width:6px;height:6px;border-radius:50%;background:var(--emerald);flex-shrink:0"></span>
-              <span><strong style="color:#e2e8f0">v2.10.0–2.11.0</strong> — mDNS discovery &amp; Network Watch</span>
-            </li>
-            <li style="display:flex;align-items:center;gap:.6rem;font-size:.8rem;color:var(--slate-300);">
-              <span style="width:6px;height:6px;border-radius:50%;background:var(--emerald);flex-shrink:0"></span>
-              <span><strong style="color:#e2e8f0">v2.8.0–2.9.0</strong> — Two-factor login, history &amp; topology</span>
             </li>
           </ul>
         </div>
@@ -842,7 +830,7 @@
 </section>
 
 <footer>
-  <p>IP Manager v2.19.0 · Built for home labs · <span>PolyForm Noncommercial License</span></p>
+  <p>IP Manager v2.20.0 · Built for home labs · <span>PolyForm Noncommercial License</span></p>
   <p><a href="privacy.html" style="color:#6ee7b7">iPhone &amp; iPad app privacy policy</a></p>
 </footer>
 

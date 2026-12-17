@@ -11,12 +11,12 @@ Free and Reserved placeholders are excluded. A device with no ping result yet is
 From **v2.18.0**:
 
 1. Edit the device you are taking down deliberately.
-2. Tick **Under maintenance** and save the entry.
+2. Tick **Under maintenance**. Choose **Manually**, **30 minutes**, **1 hour**, **4 hours** or **24 hours** under **Resume monitoring** and save.
 3. The device shows an amber maintenance indicator instead of a fault indicator. It leaves the Offline count/filter and stops triggering device-offline notifications.
 4. Use the **Maintenance** filter to review flagged entries.
 5. When the work is finished, edit the device and clear **Under maintenance**.
 
-The flag never expires automatically. If a flagged device starts responding, the Maintenance button shows an amber count such as **2 up**, reminding you to review it. This is not an automatic end to maintenance.
+From v2.20.0 the server checks timed maintenance on startup and every 15 seconds, even when the browser is closed. Manual maintenance stays in place until cleared. If a flagged device starts responding, the Maintenance button shows an amber count such as **2 up**, reminding you to review it. This is not an automatic end to maintenance.
 
 Maintenance suppresses device-offline notifications; do not assume it mutes unrelated notification types such as service-health or domain-expiry events.
 

@@ -117,4 +117,4 @@ Something is going to sleep. Either raise the threshold or take that device out 
 
 ## Planned maintenance
 
-From v2.18.0, **Under maintenance** suppresses device-offline notifications for that entry until you clear the flag. It does not disable unrelated alert types. See [Maintenance & Offline Filter](Maintenance-and-Offline-Filter). Network Watch remains observation-only and does not send its own alerts.
+From v2.18.0, **Under maintenance** suppresses device-offline notifications for that entry until you clear the flag or its optional timer expires. It does not disable unrelated alert types. See [Maintenance & Offline Filter](Maintenance-and-Offline-Filter). Network Watch remains observation-only and does not send its own alerts.

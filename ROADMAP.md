@@ -1,29 +1,21 @@
 # IP Address Manager roadmap
 
-**Current release [v2.19.0](https://github.com/xy-io/ip-manager/releases/tag/v2.19.0)** · Updated 17 December 2026
+**Current release [v2.20.0](https://github.com/xy-io/ip-manager/releases/tag/v2.20.0)** · Updated 17 December 2026
 
-[All devices](./wiki/All-Devices.md) brings managed addresses, the latest ARP scan and optional Pi-hole DHCP leases into one view. The dashboard keeps the existing device cards, remembers layout and filters, and supports bulk tag removal. The safer web and iOS saves introduced in v2.18.1 remain in place.
+Pin favourite addresses, save filtered views and review inventory edits from the past 24 hours. **Needs attention** flags unreachable devices, possible address conflicts and mismatches between Proxmox and ping. Choose light, dark or system appearance. Schedule maintenance to end automatically or leave it open until you clear it.
+
+The [dashboard](./wiki/All-Devices.md) keeps the existing managed cards. Discovery now retains the last complete scan across restarts, shows scan timing and flags stale data. All devices includes source filters and separate reachability and VM information.
 
 ## Proposed releases
 
-These are suggested targets. Scope and version numbers may change, and no release dates are set.
+Targets may change. No release dates are set.
 
 | Target | Focus | What users should see |
 | --- | --- | --- |
-| **v2.19.1** | Discovery and usability | When the next scan will run and how fresh each result is |
-| **v2.20.0** | Network Watch phase 2 | Optional alerts tailored to each device |
-| **v2.21.0** | Network Watch phase 3 | One incident for a shared outage, with affected devices listed |
+| **v2.21.0** | Network Watch phase 2 | Optional alerts tailored to each device |
+| **v2.22.0** | Network Watch phase 3 | One incident for a shared outage, with affected devices listed |
 
-### v2.19.1 — Discovery and usability
-
-Today the last ARP scan is held in memory. After a server restart, discovered devices can disappear from All devices until another scan completes.
-
-- Show the last successful scan and next scheduled run. Distinguish disabled scanning, waiting for the first scan, a failed scan and a successful scan with no results.
-- Keep the last successful snapshot across restarts. Show its timestamp and flag stale results so users can judge whether a device is still present.
-- Make it easier to filter by source and see where inventory, ARP and DHCP disagree.
-- Show Proxmox state and ping reachability separately. A running VM can be unreachable, and a device that has never been checked should appear as unknown.
-
-### v2.20.0 — Optional Network Watch alerts
+### v2.21.0 — Optional Network Watch alerts
 
 [Network Watch](./wiki/Network-Watch.md) has recorded device history since v2.11.0. Adding a discovered device to inventory shipped in v2.15.0. The next step is to let users decide which changes warrant a notification.
 
@@ -31,7 +23,7 @@ Today the last ARP scan is held in memory. After a server restart, discovered de
 - Set expectations per device — always on, intermittent or ignored. Respect maintenance mode and allow a configurable number of consecutive failed checks before alerting.
 - Offer severity levels, per-device notification preferences and a daily summary.
 
-### v2.21.0 — Group related outages
+### v2.22.0 — Group related outages
 
 - Use topology dependencies to identify a likely common cause. If a switch goes offline, send one incident listing the affected devices and suppress duplicate alerts for that outage.
 - Explore using device history to distinguish an unusual outage from a laptop's normal absence.
@@ -65,6 +57,7 @@ See the [changelog](./CHANGELOG.md) for full release notes.
 
 | Version | Feature |
 |---------|---------|
+| v2.20.0 | Dashboard themes, attention panel, saved views, favourite addresses, recent edits, timed maintenance, discovery snapshots and source filters |
 | v2.19.0 | [All devices](./wiki/All-Devices.md), dashboard status filters, remembered layout and filters, bulk tag removal |
 | v2.18.1 | Safer saves across web and iOS |
 | v2.18.0 | Maintenance flag: deliberately-offline hosts excluded from counts and alerts |

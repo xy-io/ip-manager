@@ -604,6 +604,12 @@ app.get('/api/capabilities', (req, res) => {
 
 // The web client opts into atomic saves. Existing API key clients keep the original contract.
 const inventory = require('./lib/inventory');
+function clearExpiredMaintenance() {
+  try { inventory.expireMaintenance.immediate(recordEvent); }
+  catch (err) { console.error('[maintenance] Expiry check failed:', err.message); }
+}
+clearExpiredMaintenance();
+setInterval(clearExpiredMaintenance, 15000).unref();
 app.get('/api/ips', (req, res) => {
   if (!req.apiKey && req.query.sync === '1') return res.json(inventory.snapshot());
   const data = dbGet('ip_data');
@@ -619,7 +625,7 @@ app.put('/api/ips', (req, res) => {
   if (!Array.isArray(req.body)) {
     return res.status(400).json({ error: 'Expected an array of IP entries' });
   }
-  if (req.body.some(row => !row?.ip || ('maintenance' in row && typeof row.maintenance !== 'boolean'))) {
+  if (req.body.some(row => !row?.ip || !inventory.validDeadline(row.maintenanceUntil) || ('maintenance' in row && typeof row.maintenance !== 'boolean'))) {
     return res.status(400).json({ error: 'Invalid IP entry or maintenance flag' });
   }
   dbSet('ip_data', inventory.stampEntries(dbGet('ip_data') || [], req.body, recordEvent, req));
@@ -767,6 +773,11 @@ app.get('/api/watch/devices', async (req, res, next) => {
         leaseError: !!result.error,
         arp: discoveryState.lastResults,
         scannedAt: discoveryState.lastRun,
+        nextScanAt: nextDiscoveryAt,
+        running: discoveryState.running,
+        failed: !!discoveryState.lastError,
+        stale: !!discoveryState.lastRun && (!!discoveryState.lastError ||
+          Date.now() - Date.parse(discoveryState.lastRun) > (discoveryIntervalMs || 3600000) + 60000),
         warning: discoveryState.lastError || discoveryState.warnings?.join(' '),
       });
     } catch (error) {
@@ -1150,7 +1161,8 @@ app.post('/api/ips', (req, res) => {
       'The maintenance field must be a boolean.');
   }
   const now = new Date().toISOString();
-  const created = { ...entry, lastModified: now };
+  if (!inventory.validDeadline(entry.maintenanceUntil)) return apiError(res, 400, 'Invalid maintenanceUntil', 'Use an ISO UTC timestamp ending in Z or null.');
+  const created = inventory.normaliseMaintenance({ ...entry, lastModified: now });
   data.push(created);
   dbSet('ip_data', sortEntriesByIp(data));
   recordEvent({ type: 'entry.created', message: `Entry created for ${created.ip}${created.assetName ? ` (${created.assetName})` : ''}`, meta: { ip: created.ip }, req });
@@ -1191,7 +1203,8 @@ app.patch('/api/ips/:ip', (req, res) => {
   }
 
   const modified = Math.max(Date.now(), (Date.parse(current.lastModified) || 0) + 1);
-  const updated = { ...current, ...changes, ip: current.ip, lastModified: new Date(modified).toISOString() };
+  if (!inventory.validDeadline(changes.maintenanceUntil)) return apiError(res, 400, 'Invalid maintenanceUntil', 'Use an ISO UTC timestamp ending in Z or null.');
+  const updated = inventory.normaliseMaintenance({ ...current, ...changes, ip: current.ip, lastModified: new Date(modified).toISOString() });
   data[idx] = updated;
   dbSet('ip_data', data);
   recordEvent({ type: 'entry.updated', message: `Entry ${updated.ip} updated`, meta: { ip: updated.ip, fields: Object.keys(changes) }, req });
@@ -1258,7 +1271,7 @@ app.post('/api/import', (req, res) => {
     return res.status(400).json({ error: 'Expected rows array' });
   }
 
-  if (rows.some(row => !row?.ip || ('maintenance' in row && typeof row.maintenance !== 'boolean'))) {
+  if (rows.some(row => !row?.ip || !inventory.validDeadline(row.maintenanceUntil) || ('maintenance' in row && typeof row.maintenance !== 'boolean'))) {
     return res.status(400).json({ error: 'Invalid IP entry or maintenance flag' });
   }
   const sortByIp = (arr) =>
@@ -1441,7 +1454,13 @@ let discoveryState = {
   lastError:   null,
   warnings:    [],   // human-readable reasons a scan found less than expected
 };
+const savedScan = dbGet('discovery_snapshot');
+if (savedScan?.lastRun && Array.isArray(savedScan.lastResults)) {
+  discoveryState = { ...discoveryState, ...savedScan, running: false };
+}
 let discoveryTimer = null;
+let nextDiscoveryAt = null;
+let discoveryIntervalMs = 0;
 
 function getDiscoveryDefaults(prefixLen) {
   if (prefixLen <= 16) return { intervalMinutes: 60, bandwidthKbps: 200 };
@@ -1462,6 +1481,7 @@ async function runDiscoveryScan({ force = false } = {}) {
     const ipData   = dbGet('ip_data')   || [];
     const inManager = new Set(ipData.map(e => e.ip));
     const allResults = [];
+    let completed = 0;
     // Why a network produced nothing. Previously each failure was a console
     // warning and a `continue`, so a box without arp-scan reported a successful
     // scan that found zero devices — indistinguishable from a quiet network,
@@ -1496,6 +1516,7 @@ async function runDiscoveryScan({ force = false } = {}) {
       try {
         const stdout = execFileSync('arp-scan', scanArgs, { encoding: 'utf8', timeout: 180000, stdio: ['pipe', 'pipe', 'pipe'] });
         raw = parseArpScanOutput(stdout);
+        completed++;
       } catch (err) {
         // Fall back to the kernel ARP cache, exactly as the manual ARP scan
         // does. It sees fewer devices — only those recently talked to — but
@@ -1516,16 +1537,17 @@ async function runDiscoveryScan({ force = false } = {}) {
       }
 
       // Determine static range for this network (last-octet bounds for /24; full range for /16)
-      const staticStart = network.dhcpEnabled === false ? 1 : (network.staticStart ?? 1);
-      const staticEnd   = network.dhcpEnabled === false ? 254 : (network.staticEnd ?? 254);
+      const ordinal = value => String(value).split('.').slice(prefixLen === 16 ? -2 : -1)
+        .reduce((n, part) => 256 * n + Number(part), 0);
+      const staticStart = ordinal(network.staticStart ?? 1);
+      const staticEnd = ordinal(network.staticEnd ?? (prefixLen === 16 ? '255.254' : 254));
       const subnetPrefix = cidr.replace(/\/\d+$/, '').split('.').slice(0, prefixLen / 8).join('.');
 
       for (const device of raw) {
-        const lastOctet = parseInt(device.ip.split('.').pop() || '0', 10);
+        const address = ordinal(device.ip);
         const inRange   = device.ip.startsWith(subnetPrefix + '.');
-        const inStatic  = inRange && (prefixLen >= 24
-          ? (lastOctet >= staticStart && lastOctet <= staticEnd)
-          : true);
+        if (!inRange) continue;
+        const inStatic = network.dhcpEnabled === false || (address >= staticStart && address <= staticEnd);
         allResults.push({
           ...device,
           networkId:     network.id,
@@ -1536,11 +1558,29 @@ async function runDiscoveryScan({ force = false } = {}) {
       }
     }
 
+    // A partial sweep or kernel cache must never replace a complete snapshot.
+    if (!completed || completed !== networks.length) {
+      const lastError = warnings.join(' ') || 'Incomplete discovery scan';
+      if (discoveryState.lastRun) {
+        discoveryState = { ...discoveryState, running: false, lastError: lastError + ' Showing previous scan.' };
+        dbSet('discovery_snapshot', discoveryState);
+      } else {
+        discoveryState = { ...discoveryState, running: false, lastResults: allResults, lastError };
+      }
+      // Keep recording actual partial observations in the opt-in ledger.
+      if (allResults.length) {
+        try { await recordWatchSightings(allResults); }
+        catch (e) { console.warn('[watch] Could not record sightings:', e.message); }
+      }
+      return;
+    }
     const lastRun = new Date().toISOString();
     discoveryState = {
       running: false, lastRun, lastResults: allResults, lastError: null,
       warnings: [...new Set(warnings)],
     };
+
+    dbSet('discovery_snapshot', discoveryState);
 
     // Feed the Network Watch ledger, if the user has switched it on. This is
     // the only place the ledger is written from the discovery path, and it is
@@ -1559,6 +1599,8 @@ async function runDiscoveryScan({ force = false } = {}) {
 }
 
 function scheduleDiscoveryScan() {
+  nextDiscoveryAt = null;
+  discoveryIntervalMs = 0;
   if (discoveryTimer) { clearInterval(discoveryTimer); discoveryTimer = null; }
   const config = getArpPresenceConfig();
   if (!config.discoveryEnabled) return;
@@ -1575,7 +1617,12 @@ function scheduleDiscoveryScan() {
     ((config.discoveryIntervalMinutes ?? defaults.intervalMinutes) * 60 * 1000)
   );
 
-  discoveryTimer = setInterval(runDiscoveryScan, intervalMs);
+  discoveryIntervalMs = intervalMs;
+  nextDiscoveryAt = new Date(Date.now() + intervalMs).toISOString();
+  discoveryTimer = setInterval(() => {
+    nextDiscoveryAt = new Date(Date.now() + intervalMs).toISOString();
+    runDiscoveryScan();
+  }, intervalMs);
   console.log(`[discovery] Scheduled every ${Math.round(intervalMs / 60000)} min`);
 }
 
@@ -2563,7 +2610,7 @@ app.post('/api/arp-presence/scan', requireAuth, (req, res) => {
     return res.json({ ok: false, message: 'Scan already in progress' });
   }
   res.json({ ok: true, message: 'Scan started' });
-  runDiscoveryScan(); // fire and forget — client polls /status for results
+  runDiscoveryScan({ force: true }); // fire and forget — client polls /status for results
 });
 
 // POST /api/arp-presence/clear-last-seen — clears stored lastSeen data

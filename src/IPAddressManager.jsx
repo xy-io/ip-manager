@@ -1,8 +1,10 @@
+import DashboardTools from './DashboardTools';
+import { attentionFor, scanLabel, recentlyChanged } from './shared/dashboard';
 import DeviceList from './DeviceList';
 import { deviceRows } from './shared/devices';
 import { requestSnapshot, useInventory } from './shared/useInventory';
 import React, { useState, useMemo, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
-import { Search, Server, Monitor, Wifi, HardDrive, Camera, Shield, Globe, Filter, X, MapPin, Cpu, Box, CircleDot, ChevronDown, ChevronUp, Copy, Check, Zap, Download, Edit3, Plus, Trash2, Save, AlertCircle, Settings, Upload, FileText, AlertTriangle, CheckCircle, ChevronRight, Tag, ArrowUpDown, ArrowUp, ArrowDown, HelpCircle, LogOut, Moon, Sun, MoreHorizontal, Terminal, RotateCw, Wrench } from 'lucide-react';
+import { Clock, Search, Server, Monitor, Wifi, HardDrive, Camera, Shield, Globe, Filter, X, MapPin, Cpu, Box, CircleDot, ChevronDown, ChevronUp, Copy, Check, Zap, Download, Edit3, Plus, Trash2, Save, AlertCircle, Settings, Upload, FileText, AlertTriangle, CheckCircle, ChevronRight, Tag, ArrowUpDown, ArrowUp, ArrowDown, HelpCircle, LogOut, Moon, Sun, MoreHorizontal, Terminal, RotateCw, Wrench } from 'lucide-react';
 import { loadXLSX, APP_VERSION, useModalA11y, matchesStatusFilter, countsAsOffline, DEFAULT_NETWORK_CONFIG, ipOrdinal, rangeOrdinal, subnetOctetCount, isInDHCPRange, parseCIDR } from './shared/common';
 
 // ── Lazily-loaded modals ─────────────────────────────────────────────────────
@@ -4535,9 +4537,11 @@ function EditModal({ item, onSave, onClose, onMarkFree, locations, types, onAddL
     sshUser: item.sshUser || '',
     mac: item.mac || '',
     maintenance: item.maintenance === true,
+    maintenanceUntil: item.maintenanceUntil || null,
     dependencies: item.dependencies || [],
     iconSlug: item.iconSlug || '',
   });
+  const [duration, setDuration] = useState(item.maintenanceUntil ? 'keep' : '');
   const [tagInput, setTagInput] = useState('');
   const [showTagSuggestions, setShowTagSuggestions] = useState(false);
   const [depInput, setDepInput] = useState('');
@@ -4635,7 +4639,9 @@ function EditModal({ item, onSave, onClose, onMarkFree, locations, types, onAddL
       onAddLocation?.(finalLocation);
     }
     onSave(
-      { ...item, ...formData, ip: newIp || item.ip, location: finalLocation, macVendor },
+      { ...item, ...formData, maintenanceUntil: !formData.maintenance || !duration ? null :
+        duration === 'keep' ? item.maintenanceUntil : new Date(Date.now() + Number(duration)*60000).toISOString(),
+        ip: newIp || item.ip, location: finalLocation, macVendor },
       { link: pendingLinks, unlink: pendingUnlinks }
     );
   };
@@ -5000,11 +5006,17 @@ function EditModal({ item, onSave, onClose, onMarkFree, locations, types, onAddL
                   <span className="block text-sm font-medium text-slate-700">Under maintenance</span>
                   <span className="block text-xs text-slate-500 mt-0.5">
                     Deliberately offline. Excluded from the offline count and from
-                    offline alerts, and shown in amber rather than red. It stays set
-                    until you clear it — nothing expires it for you.
+                    offline alerts. Choose when monitoring should resume.
                   </span>
                 </span>
               </label>
+              {formData.maintenance && <label className="block text-sm text-slate-600 mt-2">Resume monitoring
+                <select className="ml-2 p-2 rounded-lg border bg-white" value={duration} onChange={e=>setDuration(e.target.value)}>
+                  {item.maintenanceUntil && <option value="keep">{new Date(item.maintenanceUntil).toLocaleString()}</option>}
+                  <option value="">Manually</option><option value="30">In 30 minutes</option>
+                  <option value="60">In 1 hour</option><option value="240">In 4 hours</option><option value="1440">In 24 hours</option>
+                </select>
+              </label>}
             </div>
           )}
 
@@ -5416,15 +5428,20 @@ export default function IPAddressManager() {
   const [uiPrefs, setUiPrefs] = useState(loadUiPrefs);
 
   // Dark mode (browser-local; persisted to localStorage)
-  const [darkMode, setDarkMode] = useState(() => localStorage.getItem('ip-manager-dark-mode') === 'true');
+  const [theme, setTheme] = useState(() => localStorage.getItem('ip-theme') ||
+    (localStorage.getItem('ip-manager-dark-mode') === 'true' ? 'dark' : 'light'));
+  const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const darkMode = theme === 'system' ? systemDark : theme === 'dark';
   useEffect(() => {
-    if (darkMode) {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
-    localStorage.setItem('ip-manager-dark-mode', darkMode ? 'true' : 'false');
-  }, [darkMode]);
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const update = () => setSystemDark(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', darkMode);
+    localStorage.setItem('ip-theme', theme);
+  }, [theme, darkMode]);
 
   // UI state (declared here so all useEffect hooks below can safely reference them)
   const [searchTerm, setSearchTerm] = useState('');
@@ -5434,25 +5451,43 @@ export default function IPAddressManager() {
   const [showReserved, setShowReserved] = useState(savedFilters.showReserved || false);
   const [expandedCard, setExpandedCard] = useState(null);
   const [viewMode, setViewMode] = useState(() => localStorage.getItem('ip-layout') === 'table' ? 'table' : 'cards');
-  const [overview, setOverview] = useState(null);
-  const allDevices = overview !== null;
+  const [scan, setScan] = useState({loading:true});
+  const [allDevices, setAllDevices] = useState(false);
+  const overview = allDevices ? scan : null;
+  const [source, setSource] = useState('');
+  const [recent, setRecent] = useState(false);
+  const [now, setNow] = useState(Date.now);
+  const [preferences, setPreferences] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('ip-dashboard')) || {}; } catch { return {}; }
+  });
+  const { pins = [], views = [] } = preferences[activeNetworkId] || {};
+  function savePreference(change) {
+    const next = {...preferences, [activeNetworkId]: {pins, views, ...change}};
+    setPreferences(next);
+    try { localStorage.setItem('ip-dashboard', JSON.stringify(next)); }
+    catch { window.alert('Browser storage full. Preferences are temporary.'); }
+  }
   useEffect(() => {
-    if (!allDevices) return;
+    const timer = setInterval(()=>setNow(Date.now()),30000);
+    return ()=>clearInterval(timer);
+  }, []);
+  useEffect(() => {
+    if (auth !== 'ok' || persistMode !== 'api') return;
     let cancelled = false;
     let timer;
     async function refresh() {
       try {
         const data = await apiGet('/api/watch/devices?overview=1');
-        if (!cancelled) setOverview(data);
+        if (!cancelled) setScan(data);
       } catch {
-        if (!cancelled) setOverview({ error: true });
+        if (!cancelled) setScan({ error: true });
       } finally {
         if (!cancelled) timer = setTimeout(refresh, 60000);
       }
     }
     refresh();
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [allDevices]);
+  }, [allDevices, auth, persistMode, activeNetworkId]);
 
   useEffect(() => {
     try {
@@ -5884,7 +5919,7 @@ export default function IPAddressManager() {
   // critical for /16 networks that could have tens of thousands of free IPs.
   const showFreeInList = uiPrefs.showFreeInList !== false;
   const allDisplayData = useMemo(() => {
-    if (overview) return deviceRows(networkIpData, networkConfig, overview);
+    if (overview) return deviceRows(networkIpData, networkConfig, overview, now);
     const assigned = networkIpData.filter(item => item.assetName !== 'Free');
     if (!showFreeInList) return assigned;
     const freeEntries = freeStaticIPs.map(ip => ({
@@ -5892,15 +5927,19 @@ export default function IPAddressManager() {
       apps: '', notes: '', tags: [], updatedAt: null,
     }));
     return [...assigned, ...freeEntries];
-  }, [networkIpData, freeStaticIPs, showFreeInList, overview, networkConfig]);
+  }, [networkIpData, freeStaticIPs, showFreeInList, overview, networkConfig, now]);
 
   const filteredData = useMemo(() => {
+    // A save can arrive between scheduled clock ticks. Include it immediately.
+    const filterTime = Math.max(now, Date.now());
     return allDisplayData.filter(item => {
+      if (source && overview && !item.sources?.includes(source)) return false;
+      if (recent && !recentlyChanged(item, filterTime)) return false;
       if (!showReserved && item.assetName === 'Reserved') return false;
 
       const searchLower = searchTerm.toLowerCase();
       const itemTags = item.tags || [];
-      const matchesSearch = !searchTerm ||
+      const matchesSearch = /^\d+\.\d+\.\d+\.\d+$/.test(searchLower) ? item.ip === searchLower : !searchTerm ||
         (item.assetName || '').toLowerCase().includes(searchLower) ||
         (item.mac || '').toLowerCase().includes(searchLower) ||
         (item.vendor || item.macVendor || '').toLowerCase().includes(searchLower) ||
@@ -5924,11 +5963,13 @@ export default function IPAddressManager() {
       return matchesSearch && matchesType && matchesLocation && matchesTag && matchesStatus;
     });
   }, [allDisplayData, overview, searchTerm, selectedType, selectedLocation, selectedTag, showReserved,
-      selectedStatus, pingStatus]);
+      selectedStatus, pingStatus, source, recent, now]);
 
   const sortedData = useMemo(() => {
-    if (!sortField) return filteredData;
+    const pinned = new Set(pins);
     return [...filteredData].sort((a, b) => {
+      const order = Number(pinned.has(b.ip) && b.assetName !== 'Free') - Number(pinned.has(a.ip) && a.assetName !== 'Free');
+      if (order || !sortField) return order;
       let av, bv;
       if (sortField === 'ip') {
         av = ipOrdinal(a.ip, networkConfig.subnet);
@@ -5949,7 +5990,7 @@ export default function IPAddressManager() {
       if (av > bv) return sortDir === 'asc' ? 1 : -1;
       return 0;
     });
-  }, [filteredData, sortField, sortDir, overview, networkConfig]);
+  }, [filteredData, sortField, sortDir, overview, networkConfig, pins]);
 
   const stats = useMemo(() => {
     const active = networkIpData.filter(i => i.assetName !== 'Reserved' && i.assetName !== 'Free');
@@ -5996,6 +6037,8 @@ export default function IPAddressManager() {
   };
 
   const clearFilters = () => {
+    setSource('');
+    setRecent(false);
     setSearchTerm('');
     setSelectedType('');
     setSelectedLocation('');
@@ -6357,7 +6400,11 @@ export default function IPAddressManager() {
     setShowSettings(false);
   };
 
-  const hasActiveFilters = selectedStatus || searchTerm || selectedType || selectedLocation || selectedTag;
+  const dashboardRows = useMemo(() => deviceRows(networkIpData, networkConfig, scan, now),
+    [networkIpData, networkConfig, scan, now]);
+  const issues = useMemo(() => attentionFor(dashboardRows, pingStatus, proxmoxVmStatus, scan.stale || scan.failed, now),
+    [dashboardRows, pingStatus, proxmoxVmStatus, scan, now]);
+  const hasActiveFilters = recent || source || selectedStatus || searchTerm || selectedType || selectedLocation || selectedTag;
 
   // Use networkConfig-aware versions of the helper functions
   const isInDHCPRangeConfig = (ip) => {
@@ -6568,7 +6615,7 @@ export default function IPAddressManager() {
       )}
 
       {/* Header */}
-      <div className="bg-white border-b border-slate-200 sticky top-0 z-10 shadow-sm">
+      <div className="hybrid bg-white border-b border-slate-200 sticky top-0 z-10 shadow-sm">
 
         {/* ── Zone row: left identity / right actions ── */}
         <div className="border-b border-slate-100">
@@ -6783,7 +6830,7 @@ export default function IPAddressManager() {
                 <div className="w-px h-5 bg-slate-200 mx-0.5" />
 
                 {/* Icon buttons */}
-                <button onClick={() => setDarkMode(d => !d)} className="p-1.5 hover:bg-slate-100 text-slate-500 rounded-lg transition-colors" title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}>
+                <button onClick={() => setTheme(darkMode ? 'light' : 'dark')} className="p-1.5 hover:bg-slate-100 text-slate-500 rounded-lg transition-colors" title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}>
                   {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
                 </button>
                 <button onClick={() => setShowHelp(true)} className="p-1.5 hover:bg-slate-100 text-slate-500 rounded-lg transition-colors" title="Help & Reference" aria-label="Help & Reference">
@@ -6862,7 +6909,7 @@ export default function IPAddressManager() {
           </div>
         </div>
 
-        <div className="max-w-7xl mx-auto px-3 sm:px-4 pt-3 pb-4">
+        <div className="control max-w-7xl mx-auto px-3 sm:px-4 pt-3 pb-4">
 
           {/* ── Mobile tools panel ── */}
           {showMobileTools && (
@@ -6970,7 +7017,7 @@ export default function IPAddressManager() {
               <div className="px-3 pt-2 pb-1">
                 <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide">App</p>
               </div>
-              <button onClick={() => { setDarkMode(d => !d); setShowMobileTools(false); }} className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-slate-50 transition-colors text-left">
+              <button onClick={() => { setTheme(darkMode ? 'light' : 'dark'); setShowMobileTools(false); }} className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-slate-50 transition-colors text-left">
                 <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center flex-shrink-0">
                   {darkMode ? <Sun className="w-4 h-4 text-slate-600" /> : <Moon className="w-4 h-4 text-slate-600" />}
                 </div>
@@ -7015,8 +7062,11 @@ export default function IPAddressManager() {
             </div>
           )}
 
+          <div className="titleline"><h1>Devices</h1>
+            {persistMode === 'api' && <span title={scan.warning}><Clock size={14}/>{scanLabel(scan)}</span>}
+          </div>
           {/* Network Overview — hidden on mobile to save vertical space */}
-          <div className="hidden md:block mb-4 p-3 bg-slate-50 rounded-lg border border-slate-200">
+          <div className="ranges hidden md:block mb-4 p-3 bg-slate-50 rounded-lg border border-slate-200">
             <div className="flex flex-wrap gap-6 text-sm">
               <div className="flex items-center gap-2">
                 <Zap className="w-4 h-4 text-amber-500" />
@@ -7045,7 +7095,7 @@ export default function IPAddressManager() {
           </div>
 
           {persistMode === 'api' && (
-            <div className="inline-flex p-1 rounded-xl bg-slate-100 mb-3 text-sm font-medium">
+            <div className="segments inline-flex p-1 rounded-xl bg-slate-100 mb-3 text-sm font-medium">
               {['Inventory', 'All devices'].map((label, index) => (
                 <button key={label} aria-pressed={allDevices === Boolean(index)}
                   className="px-4 py-2 rounded-lg text-slate-600 aria-pressed:bg-white aria-pressed:text-slate-900 aria-pressed:shadow-sm"
@@ -7054,12 +7104,12 @@ export default function IPAddressManager() {
                     clearSelection();
                     setSelectedStatus('');
                     setShowFreeIPs(false);
-                    setOverview(index ? { loading: true } : null);
+                    setSource(''); setAllDevices(Boolean(index));
                   }}>{label}</button>
               ))}
             </div>
           )}
-          <div className="flex flex-wrap gap-2 mb-4 text-sm">
+          <div className="counts flex flex-wrap gap-2 mb-4 text-sm">
             {[
               ['managed', 'Managed', stats.active, 'bg-slate-400'],
               ['online', 'Online', stats.online, 'bg-emerald-500'],
@@ -7184,7 +7234,7 @@ export default function IPAddressManager() {
           )}
 
           {/* Search and Filters */}
-          <div className="flex flex-wrap gap-3 items-center">
+          <div className="query flex flex-wrap gap-3 items-center">
             <div className="relative flex-1 min-w-[min(100%,16rem)]">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
               <input
@@ -7240,6 +7290,19 @@ export default function IPAddressManager() {
             )}
           </div>
 
+          <DashboardTools key={activeNetworkId} issues={issues} entries={dashboardRows.filter(row=>row.managed)}
+            inspect={row=>{clearSelection(); clearFilters(); setAllDevices(!row.managed || !!row.macConflict); setSearchTerm(row.ip);}}
+            recent={recent} toggleRecent={()=>{clearSelection(); setRecent(!recent);}}
+            pins={pins} savePins={pins=>savePreference({pins})} views={views} saveViews={views=>savePreference({views})}
+            theme={theme} setTheme={setTheme} source={source} setSource={setSource} allDevices={allDevices}
+            current={{searchTerm, selectedType, selectedLocation, selectedTag, selectedStatus, showReserved,
+              viewMode, allDevices, recent, source, sortField, sortDir}}
+            apply={v=>{
+              clearSelection(); setSearchTerm(v.searchTerm); setSelectedType(v.selectedType);
+              setSelectedLocation(v.selectedLocation); setSelectedTag(v.selectedTag); setSelectedStatus(v.selectedStatus);
+              setShowReserved(v.showReserved); setViewMode(v.viewMode); setAllDevices(v.allDevices && persistMode==='api');
+              setRecent(v.recent); setSource(v.source); setSortField(v.sortField); setSortDir(v.sortDir);
+            }}/>
           {/* Tag filter chips — single scrollable row on mobile, wraps on desktop */}
           {allTags.length > 0 && (
             <div className="flex md:flex-wrap gap-1.5 mt-2 overflow-x-auto pb-1 md:pb-0 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
@@ -7283,7 +7346,7 @@ export default function IPAddressManager() {
       {/* Content */}
       <div className="max-w-7xl mx-auto px-4 pb-8">
         {allDevices ? (
-          <DeviceList rows={sortedData} overview={overview} sort={handleSort} icon={sortIcon}
+          <DeviceList rows={sortedData} overview={overview} ping={pingStatus} vm={proxmoxVmStatus} sort={handleSort} icon={sortIcon}
             copied={copiedIP} copy={copyToClipboard}
             add={row => setEditingItem({
               ip: row.ip, networkId: activeNetworkId, assetName: row.hostname || '',

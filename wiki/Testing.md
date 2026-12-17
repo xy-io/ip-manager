@@ -6,7 +6,7 @@ Two complementary suites: **unit tests** catch broken logic, **smoke tests** cat
 
 ## Unit tests
 
-In **v2.19.0**, `npm test` runs 292 tests over server logic and shared client behavior. Node's built-in test runner is used, so there is no framework and no extra dependency.
+In **v2.20.0**, `npm test` covers server logic, dashboard behaviour, maintenance expiry and release documentation. Node's built-in test runner is used, so there is no framework and no extra dependency.
 
 ```bash
 cd /opt/ip-manager

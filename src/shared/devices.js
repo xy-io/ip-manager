@@ -10,7 +10,15 @@ export function deviceRows(entries, network, overview, now = Date.now()) {
     if (!ip?.startsWith(network.subnet + '.') || ip.split('.').length !== 4) return;
     if (ip.split('.').some(part => !/^\d{1,3}$/.test(part) || Number(part) > 255)) return;
     const row = rows.get(ip) || { ip, sources: [], managed: false };
-    if (mac && row.mac && mac.toLowerCase() !== row.mac.toLowerCase()) row.macConflict = true;
+    const key = value => value.toLowerCase().replace(/[:-]/g, '');
+    row.observations ||= row.mac ? [{source:'Inventory', mac:row.mac}] : [];
+    if (mac) {
+      if (row.mac && key(mac) !== key(row.mac)) row.macConflict = true;
+      if (!row.observations.some(o => o.source === source && key(o.mac) === key(mac))) {
+        row.observations.push({ source, mac });
+      }
+    }
+    if (device.inStaticRange) row.inStaticRange = true;
     row.mac ||= mac;
     row.hostname ||= hostname;
     row.vendor ||= device.vendor;

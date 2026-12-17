@@ -46,6 +46,14 @@ The app understands your network layout and is fully configurable via the ⚙️
 
 You can paste your full network address (e.g. `192.168.0.0` or `172.16.0.0`) and the app strips trailing zeros automatically to derive the correct prefix.
 
+## Latest releases
+
+### v2.20.0 — Dashboard and discovery
+
+Pin favourite addresses, save filtered views and review inventory edits from the past 24 hours. **Needs attention** flags unreachable devices, possible address conflicts and mismatches between Proxmox and ping. Choose light, dark or system appearance. Schedule maintenance to end automatically or leave it open until you clear it.
+
+---
+
 ### v2.19.0 — All devices and dashboard filters
 
 Switch from Inventory to All devices to see managed entries alongside recent discovery results and configured DHCP leases. Filter the dashboard by status, add or remove tags in bulk and see when entries changed.
@@ -58,155 +66,13 @@ The browser checks for updates every ten seconds while idle. It merges separate 
 
 ---
 
-### v2.18.0 — Maintenance mode
-
-Tick **Under maintenance** on a device you have taken down on purpose and it leaves the offline count, stops triggering offline alerts, and shows an amber wrench instead of a red dot. Nothing expires the flag — instead the **Maintenance** filter button turns amber when a flagged device starts responding again, prompting you to clear it rather than alerting you at a moment you did not choose.
-
-### v2.17.0 — An offline filter
-
-A one-click **Offline** toggle in the filter bar with a live count, for the common cleanup task the list could not answer. Free and reserved addresses are excluded — they never answer a ping, and including them would return every unused address instead of the few that need attention.
-
-### v2.16.0 — API documentation brought up to date, and kept there
-
-An audit found 42 undocumented routes, 14 of them reachable with an API key — working endpoints no external client could discover. All now documented, `apiVersion` corrected to 1.1, and the session-only list fixed to include the two prefixes it omitted. Adds an [iOS Client Handover](wiki/iOS-Client-Handover.md) page and a test that fails when a route, capability or version drifts out of the reference.
-
-### v2.15.1 — The "what's new" dialog now actually appears
-
-v2.14.0 added it and then hid it: an install with no record of a previous version was treated as brand new, and every existing install updating into the feature had no record either. An established install is now recognised by already having an inventory. **Settings → Updates** also gains a **Show what's new** button available at any time.
-
-### v2.15.0 — Add a discovered device straight to the inventory
-
-Unrecognised devices in Network Watch now have an **Add** button that opens the edit form pre-filled with the address, name, MAC and a type guessed from the vendor. The row flips to *in inventory* immediately and the unrecognised count drops. Stacking the edit form over the view exposed an older bug — `useModalA11y` bound Escape on `document` in the capture phase, so Escape would have closed the view underneath rather than the form; modals now register on a stack and only the topmost responds.
-
-### v2.14.0 — A short "what's new" summary after each update
-
-The first open after an update shows a small dialog summarising what changed, with **Don't show this again** and a way to turn them back on in Settings. Content comes from `wiki/Whats-New.md` so there is one set of notes rather than two that drift — building this immediately revealed that two releases had shipped with no notes at all, and a test now prevents that.
-
-### v2.13.2 — Two vendor-name defects
-
-arp-scan's `(Unknown)` was displayed verbatim instead of falling back to the bundled IEEE database, because the guard tested for a leading "unknown" and the string starts with a parenthesis — so Proxmox's own `bc:24:11` virtual machines showed as unidentified in a Proxmox-centric app. And arp-scan's `(DUP: 2)` duplicate-response marker was being shown as part of the manufacturer name; it is now a **duplicate ARP reply** badge, which is usually benign but is also what ARP spoofing looks like. Hypervisor prefixes are also labelled by platform — `bc:24:11` reads **Proxmox VM** rather than "Proxmox Server Solutions GmbH" — with the registry name kept in the tooltip.
-
-### v2.13.1 — Pi-hole connection failures now say what to do
-
-A failed lookup reported the raw Node error. Network failures are now translated into the likely cause and the next step — a refused connection on a default port explains that Pi-hole's web interface is often elsewhere and how to find the real port, while a routing failure or a certificate problem says so instead.
-
-### v2.13.0 — Pi-hole DHCP names for unrecognised devices
-
-Optional and off by default. When Pi-hole is your DHCP server it already knows what each device calls itself, so Network Watch can turn an unrecognised MAC into `living-room-hue` with no typing. The application password is write-only — stored on the server, never returned to the browser. The Pi-hole session is cached and reused rather than re-authenticated per request, because Pi-hole rate-limits logins and caps concurrent sessions: 20 lease fetches produce 1 login. Leave it off if your router handles DHCP.
-
-### v2.12.0 — A quarter of the initial download removed
-
-Eight modals that are never on screen at first paint now load on demand: the main bundle drops from 136.20 kB to **105.00 kB gzipped**, a 23% cut to every page load. Adds `npm run check:modals`, which renders each split modal server-side — it caught three that compiled cleanly but would have opened blank, which a build cannot detect.
-
-### v2.11.3 — The real reason discovery scans found nothing
-
-The background sweep ran `arp-scan --quiet`, which suppresses the vendor column, but the shared output parser required it — so every line was discarded and the sweep reported an empty network on a perfectly working server. The manual ARP scan never passed `--quiet`, which is why it kept working and made this look like a Network Watch fault. The parser now treats the vendor column as optional and has moved into `lib/net.js` with tests against real captured output.
-
-### v2.11.2 — A scan that finds nothing now says why
-
-The background discovery sweep swallowed `arp-scan` failures, so a server without it installed reported a successful scan that found zero devices — identical to a quiet network. Failures are now collected, shown in the view, and name the remedy; discovery also falls back to the kernel ARP cache as the manual scan always has. Network Watch has moved into the **Tools** menu alongside Topology and mDNS, with the unrecognised count on the Tools button.
-
-### v2.11.1 — Making Network Watch findable
-
-Enabling Network Watch produced no visible result — the only way in was a small unlabelled header icon, on a screen you had already left. An **Open Network Watch** button now appears in Settings the moment you enable it, and the header icon carries a count badge when there are unrecognised devices. Randomised phone MACs are excluded from that count, so the badge means something worth a look rather than a phone reconnecting.
-
-### v2.11.0 — Network Watch (phase 1)
-
-An opt-in record of the device identities seen on your network, in its own view, invisible until switched on in **Settings → Network Watch**. It observes only — no alerts, no notifications, that is phase 2. Storage was the design constraint: one row per device updated in place, so it grows with how many devices you have rather than how long you have been running. A network of 87 devices costs 24 KB; a simulated year of scanning adds no records at all; a flood of 50,000 fabricated MACs cannot push it past its cap. Randomised phone MACs are identified by the locally-administered bit and excluded from the unrecognised count, which is the structural noise source in Pi.Alert. Nothing is stored while it is off, disabling it deletes the ledger, and it is excluded from backups and support bundles.
-
-### v2.10.0 — mDNS discovery
-
-**Tools → mDNS Discovery** asks the network what its devices call themselves. Apple devices, Chromecasts, printers, NAS boxes and anything running Avahi announce a name and their services over multicast DNS; the scan collects them, matches them against your inventory, and offers to fill in what is missing. It only ever fills blanks — a name you typed is never replaced — and applying suggestions is a local edit you review and Save. Implemented directly on Node's `dgram` with no new dependency, and written defensively: this is the only parser in the app fed unsolicited packets from the LAN, so name-compression pointers are budgeted, record counts capped, and every read bounds-checked. 38 unit tests, most of them malformed packets.
-
-### v2.9.1 — Hypervisor links that actually appear
-
-v2.9.0 matched the Proxmox node name against your entry with an exact, case-sensitive comparison, so on most installs no hypervisor links were drawn at all. Matching is now case-insensitive, ignores domain suffixes, and copes with descriptive names — `PVE-01`, `pve-01.example.lan` and `Proxmox (pve-01)` all match node `pve-01`. Guests referencing a hypervisor that is not in your inventory are now reported rather than silently dropped. Adds an optional **Show gateway links** toggle, off by default, drawing every device as depending on its subnet's router where exactly one router-like entry exists.
-
-### v2.9.0 — Device history and network topology
-
-Expand any IP card for that device's recent history — last seen, outage count over 30 days, and a timeline of status changes. Only transitions are recorded, so stable devices cost nothing. Adds **Tools → Topology**, a diagram of every device and the relationships between them, derived from the dependency links and Proxmox data already in the app. Click a device to trace transitively what would be affected if it went down. Both are exposed via `GET /api/ips/:ip/history` and `GET /api/topology`.
-
-### v2.8.0 — Two-factor authentication
-
-Optional TOTP, off by default — nothing changes until you enable it in **Settings → Security**. Enabling requires proving a working code first, so a mis-scanned QR cannot lock you out, and ten one-time recovery codes are issued at setup. If you lose both, `scripts/disable-totp.cjs` turns it off from the server without touching your credentials or data. The algorithm is implemented on Node's crypto with no dependency and verified against the published RFC 4226 and RFC 6238 test vectors. Codes cannot be replayed, wrong codes count towards the login throttle, and API keys are unaffected.
-
-### v2.7.0 — Unit test suite
-
-53 unit tests over the logic that has historically broken — subnet validation, secret redaction, the credentials bcrypt migration, session expiry, login throttling and API key scope enforcement. Run with `npm test`; uses Node's built-in runner, no framework or dependencies. Each test corresponds to a real past failure, and the suite was verified by reintroducing two historical bugs and confirming it catches them. Pure helpers moved into `lib/net.js` and `lib/redact.js` so they can be imported without starting a server.
-
-### v2.6.0 — Half the bundle removed from first load
-
-`xlsx` and `qrcode` were statically imported and downloaded on every page load, despite serving only the import/export functions and one modal. Together they were 48% of the bundle. Both now load on demand: the initial download drops from 277 kB gzipped to 127 kB. The first use of import, export or the QR modal in a session pauses briefly to fetch the library, then caches it. No functional change.
-
-### v2.5.0 — Server code split
-
-Infrastructure only, with no functional change. `server/index.js` is down from 3,325 to ~2,350 lines, with credentials, sessions, API keys, the event system, the database layer and the Domain Tracker and backup routes moved into `server/lib/` and `server/routes/`. Verified by diffing the full 102-check smoke suite against a pre-refactor baseline after every extraction step — identical results throughout. The process caught two path bugs that would have relocated `credentials.env` and `rclone.conf`, the first of which would have locked users out on upgrade.
-
-### v2.4.0 — Security hardening and correctness fixes
-
-Closes two command-injection paths: `subnet` was interpolated into a shell string for `arp-scan`, and the rclone backup password was quoted with `JSON.stringify` (which is not shell quoting). Both now use `execFile` with argument arrays plus strict validation. The support bundle redacts credentials before writing, so a bundle from a fresh install no longer contains the generated startup password. Adds login rate limiting (ten failures per address per fifteen minutes, checked before bcrypt runs) and sliding-window session expiry. Fixes three real bugs: the IP list not refreshing after a Proxmox sync, the wrong card expanding after a sort or status poll, and saves echoing freshly-loaded server state straight back — which could overwrite a concurrent sync.
-
-### v2.3.0 — Full API-key compatibility for native clients
-
-Fixes a significant bug: around 48 routes applied `requireAuth` directly and only accepted session cookies, so API keys were rejected on Domains, Ping, Service Health, ARP, DNS and Proxmox despite passing the middleware. Every endpoint now accepts `X-API-Key` with no cookie. Adds structured `{error, message}` JSON on every failure with correct `401`/`403`/`409` semantics, a `GET /api/capabilities` feature map, and Unix-seconds timestamps on the status endpoints (they were milliseconds, which would have made a client's refresh scheduling wrong by a factor of a thousand). The Proxmox API token is no longer returned to API keys. Smoke tests now run 99 checks including a full dashboard sweep using only a key.
-
-### v2.2.0 — Notifications, activity log, and accessibility
-
-Push alerts to [ntfy](https://ntfy.sh) or any webhook when a device goes offline, a health check fails, a domain nears expiry, or a backup fails — configured in **Settings → Notifications**, with a test button and per-event toggles. Offline alerts wait for a configurable number of consecutive failed ping cycles so a single dropped packet doesn't wake you, and fire once rather than repeatedly. Adds an **Activity** log recording sign-ins (including failures), API key changes, config updates and entry edits — the last 500 events, filterable. Both are session-only, so an API key can't read the log or repoint notifications. Plus a full accessibility pass: dialog semantics and focus management on all eleven modals, accessible names on icon buttons, and keyboard-operable IP cards.
-
-### v2.1.0 — Public API with named access keys
-
-External clients authenticate with their own API key instead of your password. Create one per client in **Settings → API Keys**, each labelled and scoped `read only` or `read & write`; revoking one leaves the others working. Your existing Home Assistant key is migrated automatically as a read-only key — nothing to change. Adds per-entry endpoints (`POST /api/ips`, `PATCH`/`DELETE`/`GET /api/ips/:ip`) so a client can edit one device without rewriting the dataset, with optional `expectedLastModified` conflict detection. Keys are refused on account and maintenance routes regardless of scope, and writes must use the `X-API-Key` header rather than a query parameter. Full reference in the [API wiki page](https://github.com/xy-io/ip-manager/wiki/API).
-
-### v2.0.2 — Security fix & Home Assistant status fix
-
-`/api/proxmox/discover` was reachable without authentication — it sat above the auth middleware, so anyone able to reach the server could ask it to connect to an arbitrary host. Now fixed. Separately, the Home Assistant API had reported every device as `unknown` since it shipped in v1.33.0: the ping cache stores `up`/`down` while the endpoints compared against `alive`/`unreachable`. Both now share one translation helper. **If you have Home Assistant automations built on these sensors, they will start reporting real values.** Also adds `scripts/smoke-test.cjs` — see [Testing](#testing) — which is how both defects were found.
-
-### v2.0.1 — Hotfix: bcrypt hash detection
-
-`bcryptjs` produces `$2a$`-prefixed hashes, but v2.0.0 only recognised `$2b$` — so the migration treated an existing hash as plaintext and re-hashed it on every login attempt, locking users out. Fixed, plus automatic recovery: a double-hashed password is now detected on startup and replaced with fresh credentials logged to the service journal. **If you are stuck on v2.0.0**, run `ip-manager-update` and retrieve the new credentials with `journalctl -u ip-manager-api | grep -A5 "double-hash recovery"`.
-
-### v2.0 — Bcrypt password hashing
-
-Passwords are no longer stored in plaintext. From v2.0.0 `credentials.env` holds a bcrypt hash (cost factor 12) — even with read access to the file, the password cannot be recovered. **Existing users are migrated automatically on first restart after upgrading** — no action needed, same login credentials as before. First-run generated passwords are hashed before being written to disk; the plaintext is only ever shown once in the service journal. See [ROADMAP.md](./ROADMAP.md) for what's coming next, including passkey support.
-
-### v1.33 — Home Assistant JSON API
-
-New read-only REST API for pulling network data into Home Assistant or any automation platform. Three endpoints: `/api/ha/summary` (device counts and domain expiry stats), `/api/ha/devices` (per-device ping and health status), `/api/ha/domains` (expiry dates and urgency status). Authenticated by a dedicated API key generated in **Settings → Home Assistant** — independent of your login credentials and revokable at any time.
-
-### v1.32 — SSH username per entry
-
-The SSH quick-launch button now supports a per-entry username. Set it in the edit modal (e.g. `root` for Proxmox, `admin` for a router) and the button opens `ssh://user@hostname`. A live preview shows the exact URL before saving.
-
-### v1.31 — Domain Tracker: RDAP fixes and UI refresh
-
-Fixed registrar names showing as numeric IANA IDs — the parser now reads the human-readable name from the vCard data. Fixed RDAP lookups for `.online`, `.watch`, `.pro` and other TLDs whose servers issue HTTP redirects; these now resolve correctly. Nameservers normalised to lowercase. Domain cards refreshed with colour-coded left borders, expiry date shown alongside the days badge, registrar as a hyperlink, and a cleaner error state.
-
-### v1.30 — Domain Tracker
-
-New **Domains** section for tracking domain registrations. Add any domain and the app fetches registrar, expiry date, and nameservers automatically via IANA RDAP — no API keys needed, supports 1,400+ TLDs. Colour-coded expiry badges (green → amber → red) and a notification dot in the header when a renewal is coming up. Background auto-refresh every 24 hours.
-
-### v1.29 — Security: no more default passwords
-
-Fresh installs no longer ship with a known password. On first start the server generates a unique random password, saves it to `credentials.env`, and logs it to the service journal. The installer prints the credentials at the end of its output — one copy-paste and you're in.
-
-If credentials ever match `admin/admin` (old installs), the API locks down and the app shows a non-dismissible password-change screen until new credentials are set.
-
-### v1.28 — DNS resolver per network · Custom icon picker
-
-Each network now has its own DNS reverse-lookup resolver (Settings → DNS), useful for multi-site or multi-VLAN setups where PTR records live on different nameservers.
-
-Service icons can now be overridden per entry — open the edit modal, click **Pick icon manually**, and search the [selfh.st](https://selfh.st) library (500+ icons). Auto-detected icons still work as before.
-
-→ Full version history: [CHANGELOG.md](./CHANGELOG.md)
-
----
+[Full release history](./CHANGELOG.md) · [Roadmap](./ROADMAP.md) · [Dashboard guide](./wiki/All-Devices.md)
 
 ## Screenshots
 
-> The v2.19.0 dashboard with sample devices, status filters and the All devices switch.
+> The v2.20.0 dashboard with sample devices. [View dark mode](./marketing/screenshots/dashboard-dark-v2.20.png).
 
-![IP Address Manager Preview](./marketing/screenshots/dashboard-v2.19.png)
+![IP Address Manager Preview](./marketing/screenshots/dashboard-v2.20.png)
 
 ---
 
@@ -403,7 +269,7 @@ node scripts/smoke-test.cjs --build && ip-manager-update
 
 Planned work and ideas under consideration live in **[ROADMAP.md](./ROADMAP.md)**. The full history of what has shipped is in **[CHANGELOG.md](./CHANGELOG.md)**.
 
-The next maintenance work covers the remaining frontend split and larger inventories. Planned Network Watch work includes optional per-device alerts and grouping related outages. The native iOS client has a separate [compatibility guide](https://github.com/xy-io/ip-manager/wiki/iOS-Client-Handover).
+Next on the roadmap are optional per-device Network Watch alerts, followed by grouping related outages. The native iOS client has a separate [compatibility guide](https://github.com/xy-io/ip-manager/wiki/iOS-Client-Handover).
 
 ---
 

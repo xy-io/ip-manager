@@ -17,6 +17,7 @@ Run `npm test` and these fail the build on their own:
 | Capability coverage | A flag in `/api/capabilities` that appears nowhere in the documentation |
 | `apiVersion` agreement | The served version disagreeing with the documented one |
 | **Surface manifest** | Any route added, removed or renamed, and any capability flag flipped |
+| Public pages | README and GitHub Pages list exactly the latest three releases. Check the current roadmap, wiki and client handover. |
 | Release notes | `package.json` at a version with no entry in [What's New](Whats-New) |
 | API impact statement | A CHANGELOG entry that says nothing about API impact |
 | Modal render check | A lazily-loaded component that compiles but throws when opened |
@@ -79,7 +80,7 @@ The failure is not asking you to regenerate a file. It is the prompt to decide, 
 4. `node scripts/smoke-test.cjs` against a running install
 5. Version bumped in `package.json` **and** `src/shared/common.js`
 6. Entries written in `CHANGELOG.md`, `README.md`, `ROADMAP.md` and [What's New](Whats-New)
-7. Wiki links resolve
+7. Update all affected guides, API and iOS handover, roadmap status, screenshots and GitHub Pages. Keep only the three newest releases on the README and Pages front pages. Preserve the complete changelog and in-app notes. Check wiki links.
 8. Publish the `wiki/*.md` files to the separate GitHub wiki repository and compare the published pages with the source. Updating the main repository alone does not publish the wiki.
 
 ---
