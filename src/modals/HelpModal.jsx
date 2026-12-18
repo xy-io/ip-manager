@@ -167,7 +167,7 @@ function HelpModal({ onClose }) {
     networks: (
       <div>
         <H2>Networks & Settings</H2>
-        <P>Click the <strong>⚙</strong> icon in the header to open Settings for the active network.</P>
+        <P>Click the <strong>⚙</strong> icon to open Settings. Search for a setting in the sidebar or choose a section from the menu on your phone. Use Save changes to apply network edits. Dashboard takes you back to your IP cards.</P>
 
         <H3>Network ranges</H3>
         <P>The app understands your network layout so it can colour-code entries correctly:</P>
@@ -180,10 +180,10 @@ function HelpModal({ onClose }) {
         </div>
 
         <H3>Locations</H3>
-        <P>Location labels (e.g. "Server Room", "Loft", "Office") can be added, renamed, or deleted in Settings → Locations. Changes apply to all entries using that label instantly.</P>
+        <P>Location labels (e.g. "Server Room", "Loft", "Office") can be added, renamed, or deleted in Settings → Locations &amp; Tags. Changes apply to all entries using that label instantly.</P>
 
         <H3>Tags</H3>
-        <P>Tags let you group entries by any criteria you choose (e.g. "Production", "IoT", "Monitoring"). Manage them in Settings → Tags — rename or delete a tag and it updates every entry that uses it.</P>
+        <P>Tags let you group entries by any criteria you choose (e.g. "Production", "IoT", "Monitoring"). Manage them in Settings → Locations &amp; Tags — rename or delete a tag and it updates every entry that uses it.</P>
 
         <H3>Multiple networks / VLANs</H3>
         <P>Click <strong>Add Network</strong> in the header to create a second subnet. Each network has its own IP entries, ranges, locations, and settings. Switch between networks using the tabs below the header. A network can be deleted from its own Settings panel.</P>
@@ -240,7 +240,7 @@ function HelpModal({ onClose }) {
         <P>Every change is written into the entry's change history, visible in the expanded card view — so you can see exactly what moved and when.</P>
 
         <H3>Setting it up</H3>
-        <P>Go to <strong>Settings → Proxmox Scheduled Sync</strong> and enter the same host and API token you use for the one-shot import. Choose a sync interval (default 1 hour, minimum 15 minutes), tick <strong>Enable automatic sync</strong>, and click <strong>Save</strong>.</P>
+        <P>Go to <strong>Settings → Proxmox Sync</strong> and enter the same host and API token you use for the one-shot import. Choose a sync interval (default 1 hour, minimum 15 minutes), tick <strong>Enable automatic sync</strong>, and click <strong>Save</strong>.</P>
 
         <H3>Sync Now</H3>
         <P>The <strong>Sync Now</strong> button in the same Settings section triggers an immediate run. It shows a spinner while running and updates the last-run time and change count when done. The IP cards refresh automatically if any entries were changed.</P>
@@ -276,7 +276,7 @@ function HelpModal({ onClose }) {
         <P>The VMID, node, and kind are stored as dedicated fields on each entry — separate from the user-editable Notes field. The server makes a targeted lightweight API call to Proxmox for each entry — no full node scan is needed. Results are cached for 30 seconds and auto-refreshed every 60 seconds in the background. This is entirely read-only; no commands are ever sent to Proxmox.</P>
 
         <H3>Requirements</H3>
-        <P>Proxmox sync credentials must be configured in <strong>Settings → Proxmox Scheduled Sync</strong>. The same API token is reused — no extra configuration needed. If credentials are not set, the status badges are simply not shown.</P>
+        <P>Proxmox sync credentials must be configured in <strong>Settings → Proxmox Sync</strong>. The same API token is reused — no extra configuration needed. If credentials are not set, the status badges are simply not shown.</P>
 
         <H3>Proxmox panel in Edit modal</H3>
         <P>Open the Edit modal for any Proxmox-tagged entry and you'll see a read-only <strong>Proxmox</strong> panel showing the VMID, node, and kind. This information is managed automatically and cannot be edited — it updates via the scheduled sync. The Notes field below it is entirely yours to use freely.</P>
@@ -577,13 +577,13 @@ function HelpModal({ onClose }) {
         <P>A full backup is a single <code className="font-mono bg-slate-100 px-1 rounded text-xs">.json</code> file containing all networks, all IP entries across every network, all tags, all notes, all custom locations, and the complete change history. It contains everything needed to fully restore the app on a new machine or after a server rebuild.</P>
 
         <H3>Downloading a backup</H3>
-        <P>Open <strong>Settings (⚙)</strong> and scroll to the <strong>Backup & Restore</strong> section. Click <strong>Download Full Backup (.json)</strong>. Save the file somewhere safe — an external drive, cloud storage, or another server. The filename includes today's date so you can keep multiple versions.</P>
+        <P>Open <strong>Settings (⚙)</strong> and choose <strong>Backup</strong>. Click <strong>Download Full Backup (.json)</strong>. Save the file somewhere safe — an external drive, cloud storage, or another server. The filename includes today's date so you can keep multiple versions.</P>
         <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-800 mb-3">
           <strong>Tip:</strong> Take a backup before any major change — restoring a network, importing a large dataset, or upgrading the server. It takes two seconds and gives you a full rollback point.
         </div>
 
         <H3>Restoring from a backup</H3>
-        <P>In <strong>Settings (⚙) → Backup & Restore</strong>, click <strong>Restore from Backup…</strong> and select your <code className="font-mono bg-slate-100 px-1 rounded text-xs">.json</code> file. A preview panel shows the backup date, how many networks it contains, and how many IP entries. Review it, then click <strong>Yes, Restore Now</strong>.</P>
+        <P>In <strong>Settings (⚙) → Backup</strong>, click <strong>Restore from Backup…</strong> and select your <code className="font-mono bg-slate-100 px-1 rounded text-xs">.json</code> file. A preview panel shows the backup date, how many networks it contains, and how many IP entries. Review it, then click <strong>Yes, Restore Now</strong>.</P>
         <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800 mb-3">
           <strong>Warning:</strong> A restore replaces <em>all</em> current data — every network and every IP entry — with the contents of the backup file. This cannot be undone. Always download a fresh backup first if you want a way back.
         </div>

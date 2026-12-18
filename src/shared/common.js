@@ -15,7 +15,7 @@ export const loadXLSX = () => {
   return xlsxPromise;
 };
 
-export const APP_VERSION = 'v2.22.1';
+export const APP_VERSION = 'v2.23.0';
 
 // Default network configuration (overridden by Settings modal / localStorage)
 
@@ -100,6 +100,9 @@ export function maintenanceButResponding(entry, ping) {
 
 export function useModalA11y(onClose) {
   const containerRef = useRef(null);
+  // Preserve focus and stack order as the parent's draft changes.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
 
   useEffect(() => {
     const previouslyFocused = document.activeElement;
@@ -115,9 +118,9 @@ export function useModalA11y(onClose) {
     const onKeyDown = (e) => {
       // Only the topmost modal reacts, or Escape closes whatever opened first.
       if (!isTopModal(token)) return;
-      if (e.key === 'Escape' && onClose) {
+      if (e.key === 'Escape' && closeRef.current) {
         e.stopPropagation();
-        onClose();
+        closeRef.current();
         return;
       }
       if (e.key !== 'Tab' || !node) return;
@@ -143,7 +146,7 @@ export function useModalA11y(onClose) {
         previouslyFocused.focus({ preventScroll: true });
       }
     };
-  }, [onClose]);
+  }, []);
 
   return containerRef;
 }

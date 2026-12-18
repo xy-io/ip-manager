@@ -6,6 +6,22 @@ The current version's release notes are always shown in [README.md](./README.md)
 
 ---
 
+## v2.23.0
+
+**A shared layout for settings and tools**
+
+Open **Settings** to search all 15 sections. Review DHCP and static ranges together, then use **Save changes**. On a phone, use the section menu at the top. **Dashboard** returns to the IP cards, which keep their existing layout and details.
+
+Monitoring, Network Watch and Domain Tracker now use the same navigation and theme controls. Open Notifications from Settings or Monitoring to manage the same destinations and application events. On iPhone, ntfy uses one login per server across all topics.
+
+[Settings guide](https://github.com/xy-io/ip-manager/wiki/Settings)
+
+The dashboard, browser tab and full-page tools share the subnet grid icon. Network, DNS, Proxmox, ARP and notification forms warn before discarding edits. DNS and Proxmox report rejected saves. The release log keeps three summaries and links to the complete history.
+
+**API impact** — No API change. API version 1.3, iOS payloads, monitoring permissions, database and updater are unchanged.
+
+---
+
 ## v2.22.1
 
 **Notifications in one place**
@@ -24,7 +40,9 @@ Delivery tests now wait for provider acceptance even when application alerts are
 
 ## v2.22.0
 
-For v2.21.5, use Settings → Updates or the terminal. On v2.21.4 and earlier, use the terminal with a current backup. After the first upgrade completes, run `bash /opt/ip-manager/scripts/update.sh --check`. If the runtime, checkout or shortcut is incomplete, run `bash /opt/ip-manager/scripts/update.sh` once using the new script, then repeat the check. Wait for any existing update to finish first.
+**Device and service monitoring**
+
+For v2.21.5 or later, use Settings → Updates or the terminal. On v2.21.4 and earlier, use the terminal with a current backup. After the first upgrade completes, run `bash /opt/ip-manager/scripts/update.sh --check`. If the runtime, checkout or shortcut is incomplete, run `bash /opt/ip-manager/scripts/update.sh` once using the new script, then repeat the check. Wait for any existing update to finish first.
 
 Open **Monitoring** above the IP cards to add service checks, review incidents and send alerts through ntfy or another destination. Checks and publishing start off. Existing IP cards and the discovery ledger stay in place.
 

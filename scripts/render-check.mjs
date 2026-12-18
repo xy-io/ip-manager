@@ -14,6 +14,7 @@
 //
 //  Exit code 0 = every modal renders, 1 = at least one throws.
 // ============================================================
+import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 import { createRequire } from 'module';
 import { renderToString } from 'react-dom/server';
@@ -24,6 +25,7 @@ import path from 'path';
 const require = createRequire(import.meta.url);
 
 const PROPS = {
+  SettingsPages:        { form:{ networkName:'Home', subnet:'192.0.2', dhcpEnabled:true, dhcpStart:'1', dhcpEnd:'170', staticStart:'171', staticEnd:'254', fixedInDHCP:'6, 50' }, subnet:'192.0.2', cidr:'192.0.2.0/24', showFree:true },
   Monitoring:           { onClose(){},toggle(){},dark:false },
   HelpModal:            { onClose(){} },
   BackupCloudSection:   {},
@@ -46,13 +48,29 @@ for (const name of Object.keys(PROPS)) {
   const outfile = path.resolve('.render-check', `${name}.cjs`);
   try {
     await build({
-      entryPoints: [path.resolve('src/modals', `${name}.jsx`)],
+      entryPoints: [path.resolve(name === 'SettingsPages' ? 'src' : 'src/modals', `${name}.jsx`)],
       bundle: true, platform: 'node', format: 'cjs', outfile,
       external: ['react', 'react-dom', 'lucide-react', 'xlsx', 'qrcode'],
       loader: { '.jsx': 'jsx' }, jsx: 'automatic', logLevel: 'silent',
     });
-    const Comp = require(outfile).default;
-    renderToString(React.createElement(Comp, PROPS[name]));
+    const module = require(outfile);
+    const Comp = name === 'SettingsPages' ? module.NetworkSettings : module.default;
+    const html = renderToString(React.createElement(Comp, PROPS[name]));
+    if (name === 'SettingsPages') {
+      const ids = module.settingsSections.map(section => section.id);
+      assert.equal(ids.length, 15);
+      assert.equal(new Set(ids).size, ids.length);
+      assert.match(html, /DHCP reservations/);
+      assert.match(html, /<b>170<\/b>/);
+      const off = renderToString(React.createElement(Comp, {...PROPS[name], form:{...PROPS[name].form,dhcpEnabled:false}}));
+      assert.doesNotMatch(off, /DHCP reservations/);
+      assert.match(off, /Static range/);
+    }
+    if (['DomainsView','Monitoring'].includes(name)) {
+      assert.match(html, /favicon.svg/);
+      assert.match(html, /IP Address Manager/);
+      assert.match(html, /Switch theme/);
+    }
     console.log(`  PASS  ${name}`);
   } catch (err) {
     failures++;

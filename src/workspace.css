@@ -1,0 +1,149 @@
+.monRoot .brand {
+  font-size: 15px;
+  letter-spacing: -0.42px;
+  margin: 0 3px 18px;
+}
+.monRoot .navitem {
+  padding: 8px 11px;
+}
+.monRoot .kicker {
+  margin-top: 14px;
+}
+.monRoot .rail {
+  padding-top: 18px;
+}
+.monRoot .workspace-search {
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  color: var(--dim);
+  padding: 9px;
+  font-size: 13px;
+  background: var(--paper);
+}
+.monRoot .workspace-search:focus-within {
+  outline: 2px solid var(--accent);
+}
+.monRoot .workspace-search input {
+  background: transparent !important;
+  color: var(--ink);
+  width: 132px;
+  outline: none;
+  border: 0;
+  padding: 0;
+}
+.monRoot .update-dot {
+  background: #eaa634;
+  margin-left: auto;
+  border-radius: 50%;
+  height: 8px;
+  width: 8px;
+}
+.monRoot .allocation {
+  display: flex;
+  gap: 3px;
+  border-radius: 8px;
+  overflow: hidden;
+  height: 12px;
+}
+.monRoot .allocation span:first-child {
+  background: #566ade;
+}
+.monRoot .allocation span:last-child {
+  background: #129c82;
+}
+.monRoot .panel,
+.monRoot .shell main,
+.monRoot .shell .slab,
+.monRoot .settings-body * {
+  min-width: 0;
+}
+.monRoot .settings-body {
+  max-width: 980px;
+  overflow-wrap: anywhere;
+}
+.monRoot .settings-body input:not([type='checkbox']):not([type='radio']),
+.monRoot .settings-body select,
+.monRoot .settings-body textarea {
+  background: var(--soft);
+  border-color: var(--edge);
+  border-radius: 10px;
+  color: var(--ink);
+  max-width: 100%;
+}
+.monRoot
+  .settings-body
+  button:is(.bg-emerald-600, .bg-purple-600, .bg-teal-700, .bg-indigo-600, .bg-slate-800),
+.monRoot.watch-page button.bg-slate-800 {
+  background: #485cd6;
+  color: white;
+  border-radius: 10px;
+}
+.monRoot .settings-body button:disabled {
+  cursor: not-allowed;
+}
+.monRoot .settings-body input[type='checkbox'] {
+  accent-color: var(--green);
+}
+.monRoot .settings-updates {
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+}
+.monRoot.watch-page {
+  z-index: 49;
+}
+.monRoot.watch-page .panel {
+  padding: 0;
+}
+.monRoot.domains-page .domain-app {
+  position: static;
+  overflow: visible;
+  background: transparent;
+  font: inherit;
+  --accent: #485cd6;
+  --a: var(--sky);
+  --c: var(--mint);
+}
+.monRoot.domains-page .domain-app .heading {
+  margin-top: 0;
+  padding-top: 0;
+}
+.monRoot.domains-page .domain-app .heading h1 {
+  font-size: 30px;
+}
+.monRoot.domains-page .domain-app .shade {
+  z-index: 10;
+}
+html.dark .monRoot.domains-page .domain-app {
+  --accent: #adbcff;
+}
+@media (max-width: 1040px) {
+  .monRoot .settings-updates {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  .monRoot .settings-body .grid-cols-2,
+  .monRoot .settings-body .grid-cols-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .monRoot .settings-body .flex:not(.flex-col) {
+    flex-wrap: wrap;
+  }
+  .monRoot .settings-body pre {
+    overflow: auto;
+    max-width: 100%;
+  }
+  .monRoot .topbar .fl {
+    gap: 6px;
+  }
+  .monRoot .topbar .nx svg {
+    display: none;
+  }
+  .monRoot .topbar select.mobilemenu.input {
+    max-width: 49%;
+    min-width: 0;
+    padding-inline: 6px;
+  }
+  .monRoot .settings-updates .panel {
+    padding: 12px;
+  }
+}

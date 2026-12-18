@@ -48,15 +48,27 @@ You can paste your full network address (e.g. `192.168.0.0` or `172.16.0.0`) and
 
 ## Latest releases
 
+### v2.23.0 — A shared layout for settings and tools
+
+Open **Settings** to search all 15 sections. Review DHCP and static ranges together, then use **Save changes**. On a phone, use the section menu at the top. **Dashboard** returns to the IP cards, which keep their existing layout and details.
+
+Monitoring, Network Watch and Domain Tracker now use the same navigation and theme controls. Open Notifications from Settings or Monitoring to manage the same destinations and application events. On iPhone, ntfy uses one login per server across all topics.
+
+[Settings guide](https://github.com/xy-io/ip-manager/wiki/Settings)
+
+For v2.21.5 or later, use Settings → Updates or the terminal. On v2.21.4 and earlier, use the terminal with a current backup. After the first upgrade completes, run `bash /opt/ip-manager/scripts/update.sh --check`. If the runtime, checkout or shortcut is incomplete, run `bash /opt/ip-manager/scripts/update.sh` once using the new script, then repeat the check. Wait for any existing update to finish first.
+
+---
+
 ### v2.22.1 — Notifications in one place
 
 Open **Settings → Notifications** or **Monitoring → Notifications**. For ntfy, copy the topic, subscribe on your phone and send a test. The QR code opens the web feed. Check the phone itself to confirm receipt.
 
 Under **Application events**, keep your existing URL or choose a saved destination. Existing delivery settings stay in place. Incident quiet hours and repeats apply only to monitoring.
 
-For v2.21.5 or later, use Settings → Updates or the terminal. On v2.21.4 and earlier, use the terminal with a current backup. After the first upgrade completes, run `bash /opt/ip-manager/scripts/update.sh --check`. If the runtime, checkout or shortcut is incomplete, run `bash /opt/ip-manager/scripts/update.sh` once using the new script, then repeat the check. Wait for any existing update to finish first.
-
 [Notification guide](https://github.com/xy-io/ip-manager/wiki/Notifications)
+
+---
 
 ### v2.22.0 — Device and service monitoring
 
@@ -66,19 +78,11 @@ Open **Monitoring** above the IP cards to add service checks, review incidents a
 
 ---
 
-### v2.21.5 — Browser updates that survive a restart
-
-From v2.21.5, Settings → Updates shows six stages and a timestamped log. An independent service keeps working if the tab closes. Reopen Updates after signing in to see the result. The app checks the running version before showing success and confirms recovery before reporting a rollback.
-
-The upgrade **to** v2.21.5 still starts with the previous updater. If the old progress screen stalls after restart, reload and sign in to check the installed version before retrying. Keep a current backup.
-
-[Update and recovery guide](https://github.com/xy-io/ip-manager/wiki/Updating) · [Light preview](https://ip-manager.app/screenshots/updates-light-215.png) · [Dark preview](https://ip-manager.app/screenshots/updates-dark-215.png)
-
----
-
 [Full release history](./CHANGELOG.md) · [Roadmap](./ROADMAP.md) · [Dashboard guide](https://github.com/xy-io/ip-manager/wiki/All-Devices)
 
 ## Screenshots
+
+Settings · [Light](https://ip-manager.app/screenshots/settings-light-230.png) · [Dark](https://ip-manager.app/screenshots/settings-dark-230.png) · [Mobile](https://ip-manager.app/screenshots/settings-mobile-230.png)
 
 > The v2.20.0 dashboard with sample devices. [View dark mode](https://ip-manager.app/screenshots/dashboard-dark-v2.20.png).
 
@@ -187,9 +191,9 @@ The app supports two persistence modes and switches between them automatically:
 
 On startup the app sends a quick health check to `/api/health`. If the API responds, it loads data from SQLite and shows the green **SQLite** badge in the header. If not, it falls back to localStorage automatically.
 
-All saves happen automatically in both modes. The **Export** button downloads a formatted `.xlsx` of the current network. For a complete backup of all networks and all data, use **Settings → Backup & Restore → Download Full Backup** — this produces a `.json` file that can be fully restored later.
+Inventory edits save automatically in both modes. Network settings apply when you select **Save changes**. The **Export** button downloads a formatted `.xlsx` of the current network. For a complete backup of all networks and all data, use **Settings → Backup & Restore → Download Full Backup** — this produces a `.json` file that can be fully restored later.
 
-**Clearing all data:** open ⚙️ Settings → scroll to the **Danger Zone** section → Clear All Network Data. This wipes all IP entries and persists the change through the normal save path.
+**Clearing all data:** open ⚙️ Settings → Account → **Danger Zone** → Clear All Network Data. This wipes all IP entries and persists the change through the normal save path.
 
 ---
 

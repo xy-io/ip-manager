@@ -1,3 +1,4 @@
+import Workspace, { confirmLeave, useDraftWarning } from '../Workspace';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Smartphone,
@@ -48,7 +49,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import './monitoring.css';
+
 const names = [
   'Overview',
   'Network Watch',
@@ -326,6 +327,10 @@ function Phone({ url, info, copy }) {
           <div className="mut">Scan to open the web feed</div>
         </div>
       )}
+      <p className="slab mt">
+        On iPhone, check ntfy Settings → Users first. One login covers all topics on the same server. If it’s
+        already listed, give that user read access to this topic.
+      </p>
       <ol className="ncsteps">
         <li>
           Open <b>ntfy</b> and tap <b>+</b>.{' '}
@@ -345,8 +350,12 @@ function Phone({ url, info, copy }) {
     </P>
   );
 }
-function Events({ data, run, reload }) {
+function Events({ data, run, reload, changed }) {
   const [draft, edit] = useState(null);
+  useEffect(() => {
+    changed(!!draft);
+    return () => changed(false);
+  }, [draft, changed]);
   const cfg = draft || data.config;
   const patch = (x) => edit({ ...cfg, ...x });
   return (
@@ -435,7 +444,14 @@ function Events({ data, run, reload }) {
   );
 }
 
-function Provider({ s, run }) {
+function Provider({ s, run, mark }) {
+  const [dirty, changed] = useState(false);
+  useDraftWarning(dirty);
+  useEffect(() => {
+    mark(dirty);
+    return () => mark(false);
+  }, [dirty, mark]);
+
   const [data, update] = useState(),
     [error, fail] = useState(''),
     [tab, go] = useState('Destinations');
@@ -449,16 +465,22 @@ function Provider({ s, run }) {
   if (!data) return <div role="status">{error || 'Loading notification settings…'}</div>;
   return (
     <div className="pile">
-      <Tabs opts={['Destinations', 'Application events']} v={tab} set={go} />
+      <Tabs
+        opts={['Destinations', 'Application events']}
+        v={tab}
+        set={(x) => {
+          if (x !== tab && confirmLeave(dirty)) go(x);
+        }}
+      />
       {tab === 'Application events' ? (
-        <Events {...{ data, run, reload }} />
+        <Events {...{ data, run, reload, changed }} />
       ) : (
-        <Destination {...{ data, s, run, reload }} />
+        <Destination {...{ data, s, run, reload, changed }} />
       )}
     </div>
   );
 }
-function Destination({ s, run, data, reload }) {
+function Destination({ s, run, data, reload, changed: markDraft }) {
   const [feedback, note] = useState('');
   async function copy(text) {
     try {
@@ -473,6 +495,11 @@ function Destination({ s, run, data, reload }) {
   const old = s.providers.find((p) => p.kind === kind);
   const [v, set] = useState({}),
     [changed, change] = useState(false);
+  const dirty = Object.keys(v).some((k) => v[k] !== undefined);
+  useEffect(() => {
+    markDraft(dirty);
+    return () => markDraft(false);
+  }, [dirty, markDraft]);
   const rule = {
     route: 'all',
     quiet: false,
@@ -526,6 +553,7 @@ function Destination({ s, run, data, reload }) {
                 className="ncselect"
                 value={kind}
                 onChange={(e) => {
+                  if (!confirmLeave(dirty)) return;
                   choose(e.target.value);
                   set({});
                   change(false);
@@ -652,6 +680,7 @@ function Destination({ s, run, data, reload }) {
             <div className="fl mt wrap">
               <B
                 onClick={() => {
+                  if (changed && !confirmLeave(Object.keys(v).some(k=>k!=='rule'))) return;
                   set({ rule: v.rule });
                   change(!changed);
                 }}
@@ -1008,8 +1037,44 @@ function Importer({ run }) {
   );
 }
 import { useModalA11y } from '../shared/common';
-export default function Monitoring({ onClose, dark, toggle, initialPage = 0 }) {
-  const ref = useModalA11y(onClose);
+const sections = names.map((label, id) => ({
+  id,
+  label,
+  icon: icons[id],
+  group: id < 5 ? 'Monitoring' : id < 8 ? 'Response' : 'Tools',
+}));
+export default function Monitoring({ onClose, ...props }) {
+  const [dirty, mark] = useState(false);
+  const close = () => {
+    if (confirmLeave(dirty)) onClose();
+  };
+  const ref = useModalA11y(close);
+  return (
+    <div
+      ref={ref}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Monitoring"
+      tabIndex={-1}
+      className="monRoot monModal"
+    >
+      <MonitoringContent {...props} dirty={dirty} mark={mark} container={ref} onClose={close} />
+    </div>
+  );
+}
+export function NotificationSettings({ mark }) {
+  return <MonitoringContent embedded initialPage={5} mark={mark} />;
+}
+function MonitoringContent({
+  onClose,
+  dark,
+  toggle,
+  initialPage = 0,
+  container: ref,
+  embedded,
+  dirty,
+  mark,
+}) {
   const [s, load] = useState(),
     [page, show] = useState(initialPage),
     [error, fail] = useState(''),
@@ -1541,7 +1606,7 @@ export default function Monitoring({ onClose, dark, toggle, initialPage = 0 }) {
           </div>
         );
       case 5:
-        return <Provider s={s} run={run} />;
+        return <Provider s={s} run={run} mark={mark} />;
       case 6:
         return !incident ? (
           <P l="Incidents">
@@ -1611,129 +1676,88 @@ export default function Monitoring({ onClose, dark, toggle, initialPage = 0 }) {
         return <Importer run={run} />;
     }
   }
-  return (
-    <div
-      ref={ref}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Monitoring"
-      tabIndex={-1}
-      className="monRoot monModal"
-    >
-      <div className="shell">
-        <aside className="rail">
-          <div className="brand">
-            <span className="brandmark">
-              <Network size={20} />
-            </span>
-            IP Manager
-          </div>
-          <nav>
-            {names.map((n, i) => {
-              const I = icons[i];
-              return (
-                <React.Fragment key={n}>
-                  {[0, 5, 8].includes(i) && (
-                    <div className="kicker">{i === 0 ? 'Monitoring' : i === 5 ? 'Response' : 'Tools'}</div>
-                  )}
-                  <button className={'navitem ' + (page === i ? 'active' : '')} onClick={() => nav(i)}>
-                    <I size={17} />
-                    {n}
-                  </button>
-                </React.Fragment>
-              );
-            })}
-          </nav>
-        </aside>
-        <main style={{ minWidth: 0 }}>
-          <header className="topbar">
-            <div className="crumb">
-              Monitoring <ChevronRight size={14} />
-              {names[page]}
-            </div>
-            <select
-              aria-label="Screen"
-              className="mobilemenu input"
-              value={page}
-              onChange={(e) => nav(+e.target.value)}
-            >
-              {names.map((n, i) => (
-                <option key={n} value={i}>
-                  {n}
-                </option>
-              ))}
-            </select>
-            <div className="fl">
-              <button aria-label="Refresh" onClick={refresh}>
-                <RefreshCw size={17} />
-              </button>
-              <button aria-label="Switch theme" onClick={toggle}>
-                {dark ? <Sun size={18} /> : <Moon size={18} />}
-              </button>
-              <B onClick={onClose}>Close</B>
-            </div>
-          </header>
-          <div className="frame">
-            <div className="heading bt wrap">
-              <div>
-                <h1>
-                  {
-                    [
-                      'Monitoring overview',
-                      'Network Watch',
-                      'Device monitoring',
-                      'Service monitor',
-                      'Service history',
-                      'Notifications',
-                      'Incident details',
-                      'Status pages',
-                      'Import from Uptime Kuma',
-                    ][page]
-                  }
-                </h1>
-                <p className="hint">{page === 0 ? 'Last refreshed · ' + date(s?.observedAt) : desc[page]}</p>
-              </div>
-              {[0, 1].includes(page) && add}
-            </div>
-            {beat && (
-              <div className="notice warn mt" style={{ overflowWrap: 'anywhere' }}>
-                Save this token now. It is shown once. {beat}{' '}
-                <button className="tx" onClick={() => secret('')}>
-                  Dismiss
-                </button>
-              </div>
-            )}
-            {s ? (
-              <fieldset disabled={busy} style={{ minWidth: 0 }}>
-                {body()}
-              </fieldset>
-            ) : (
-              !error && 'Loading…'
-            )}
-            {(busy || message || error) && (
-              <div
-                role="status"
-                className={'notice mt ' + (error ? 'bad' : 'good')}
-                style={{ position: 'sticky', bottom: 10, zIndex: 2 }}
-              >
-                {busy ? 'Working…' : error || message}{' '}
-                {!busy && (
-                  <button
-                    className="tx"
-                    onClick={() => {
-                      notify('');
-                      fail('');
-                      refresh();
-                    }}
-                  >
-                    Dismiss
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        </main>
+  const content = (
+    <>
+      {' '}
+      <div className="heading bt wrap">
+        <div>
+          <h1>
+            {
+              [
+                'Monitoring overview',
+                'Network Watch',
+                'Device monitoring',
+                'Service monitor',
+                'Service history',
+                'Notifications',
+                'Incident details',
+                'Status pages',
+                'Import from Uptime Kuma',
+              ][page]
+            }
+          </h1>
+          <p className="hint">{page === 0 ? 'Last refreshed · ' + date(s?.observedAt) : desc[page]}</p>
+        </div>
+        {[0, 1].includes(page) && add}
       </div>
-    </div>
+      {beat && (
+        <div className="notice warn mt" style={{ overflowWrap: 'anywhere' }}>
+          Save this token now. It is shown once. {beat}{' '}
+          <button className="tx" onClick={() => secret('')}>
+            Dismiss
+          </button>
+        </div>
+      )}
+      {s ? (
+        <fieldset disabled={busy} style={{ minWidth: 0 }}>
+          {body()}
+        </fieldset>
+      ) : (
+        !error && 'Loading…'
+      )}
+      {(busy || message || error) && (
+        <div
+          role="status"
+          className={'notice mt ' + (error ? 'bad' : 'good')}
+          style={{ position: 'sticky', bottom: 10, zIndex: 2 }}
+        >
+          {busy ? 'Working…' : error || message}{' '}
+          {!busy && (
+            <button
+              className="tx"
+              onClick={() => {
+                notify('');
+                fail('');
+                refresh();
+              }}
+            >
+              Dismiss
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  );
+  if (embedded) return content;
+  return (
+    <Workspace
+      title="Monitoring"
+      sections={sections}
+      active={page}
+      select={(i) => {
+        if (i !== 9 && !confirmLeave(dirty)) return false;
+        nav(i);
+      }}
+      onClose={onClose}
+      dark={dark}
+      toggle={toggle}
+      tools={
+        <button aria-label="Refresh" onClick={refresh}>
+          <RefreshCw size={17} />
+        </button>
+      }
+    >
+      {content}
+    </Workspace>
   );
 }

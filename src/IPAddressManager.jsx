@@ -1,3 +1,5 @@
+import Workspace, { BrandIcon, confirmLeave, useDraftWarning } from './Workspace';
+import { settingsSections, NetworkSettings } from './SettingsPages';
 import UpdateProgress from './UpdateProgress';
 import DashboardTools from './DashboardTools';
 import { attentionFor, scanLabel, recentlyChanged } from './shared/dashboard';
@@ -18,6 +20,7 @@ import { loadXLSX, APP_VERSION, useModalA11y, matchesStatusFilter, countsAsOffli
 const HelpModal = lazy(() => import('./modals/HelpModal'));
 const BackupCloudSection = lazy(() => import('./modals/BackupCloudSection'));
 const ImportModal = lazy(() => import('./modals/ImportModal'));
+const NotificationSettings = lazy(() => import('./modals/Monitoring').then(m => ({ default: m.NotificationSettings })));
 const Monitoring = lazy(() => import('./modals/Monitoring'));
 const DomainsView = lazy(() => import('./modals/DomainsView'));
 const ARPScanModal = lazy(() => import('./modals/ARPScanModal'));
@@ -93,7 +96,7 @@ function generateHostId() {
 }
 
 // ── ARP & Presence Tab (lives inside SettingsModal) ───────────────────────────
-function ArpPresenceTab() {
+function ArpPresenceTab({mark}) {
   const [config,  setConfig]  = useState(null);
   const [status,  setStatus]  = useState(null);
   const [saving,  setSaving]  = useState(false);
@@ -112,6 +115,7 @@ function ArpPresenceTab() {
       const r = await fetch('/api/arp-presence/config');
       if (!r.ok) return;
       const d = await r.json();
+      mark(false);
       setConfig(d);
       setLastSeenEnabled(d.lastSeenEnabled);
       setDiscoveryEnabled(d.discoveryEnabled);
@@ -208,7 +212,6 @@ function ArpPresenceTab() {
   return (
     <div className="space-y-5">
       <div>
-        <h3 className="text-base font-semibold text-slate-800">ARP & Presence</h3>
         <p className="text-sm text-slate-500 mt-0.5">Track when devices were last seen online, and optionally scan for untracked devices on your network.</p>
       </div>
 
@@ -221,11 +224,8 @@ function ArpPresenceTab() {
           </div>
           <button
             type="button"
-            onClick={() => setLastSeenEnabled(v => !v)}
-            className={`flex-shrink-0 relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${lastSeenEnabled ? 'bg-emerald-500' : 'bg-slate-300'}`}
-          >
-            <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${lastSeenEnabled ? 'translate-x-6' : 'translate-x-1'}`} />
-          </button>
+            onClick={() => (mark(true), setLastSeenEnabled(v => !v))}
+            role="switch" aria-label="Last Seen Timestamps" aria-checked={lastSeenEnabled} className="sw" />
         </div>
         {lastSeenEnabled && (
           <div className="bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 text-xs text-emerald-700">
@@ -249,11 +249,8 @@ function ArpPresenceTab() {
           </div>
           <button
             type="button"
-            onClick={() => setDiscoveryEnabled(v => !v)}
-            className={`flex-shrink-0 relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${discoveryEnabled ? 'bg-emerald-500' : 'bg-slate-300'}`}
-          >
-            <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${discoveryEnabled ? 'translate-x-6' : 'translate-x-1'}`} />
-          </button>
+            onClick={() => (mark(true), setDiscoveryEnabled(v => !v))}
+            role="switch" aria-label="Background Discovery Scan" aria-checked={discoveryEnabled} className="sw" />
         </div>
 
         {config && (
@@ -268,17 +265,17 @@ function ArpPresenceTab() {
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className={labelCls}>Scan interval (min) <span className="text-slate-400 font-normal">— blank = auto ({config?.defaultIntervalMinutes ?? '…'})</span></label>
-            <input type="number" min="5" className={inputCls} value={discoveryInterval} onChange={e => setDiscoveryInterval(e.target.value)} placeholder={String(config?.defaultIntervalMinutes ?? 15)} />
+            <input type="number" min="5" className={inputCls} value={discoveryInterval} onChange={e => (mark(true), setDiscoveryInterval(e.target.value))} placeholder={String(config?.defaultIntervalMinutes ?? 15)} />
           </div>
           <div>
             <label className={labelCls}>Bandwidth cap (Kbps) <span className="text-slate-400 font-normal">— blank = auto</span></label>
-            <input type="number" min="50" className={inputCls} value={discoveryBandwidth} onChange={e => setDiscoveryBandwidth(e.target.value)} placeholder={String(config?.defaultBandwidthKbps ?? 1000)} />
+            <input type="number" min="50" className={inputCls} value={discoveryBandwidth} onChange={e => (mark(true), setDiscoveryBandwidth(e.target.value))} placeholder={String(config?.defaultBandwidthKbps ?? 1000)} />
           </div>
         </div>
 
         <div>
           <label className={labelCls}>Network interface <span className="text-slate-400 font-normal">— blank = auto-detect</span></label>
-          <input type="text" className={inputCls} value={discoveryInterface} onChange={e => setDiscoveryInterface(e.target.value)} placeholder="e.g. eth0" />
+          <input type="text" className={inputCls} value={discoveryInterface} onChange={e => (mark(true), setDiscoveryInterface(e.target.value))} placeholder="e.g. eth0" />
         </div>
 
         {/* Scan status */}
@@ -406,7 +403,6 @@ function ActivityTab() {
   return (
     <div className="space-y-4">
       <div>
-        <h3 className="text-sm font-semibold text-slate-700 mb-1">Activity</h3>
         <p className="text-xs text-slate-500 leading-relaxed">
           System-level record of sign-ins, API key changes, configuration updates, and device status changes.
           The most recent 500 events are kept.
@@ -1127,7 +1123,6 @@ function NetworkWatchTab({ onOpen }) {
   return (
     <div className="space-y-5">
       <div>
-        <h3 className="text-base font-semibold text-slate-800">Network Watch</h3>
         <p className="text-sm text-slate-500 mt-1">
           Keeps a record of the devices seen on your network, so you can tell a device you have
           never seen from one that simply changed address. It appears as its own view once enabled.
@@ -1229,7 +1224,7 @@ function NetworkWatchTab({ onOpen }) {
   );
 }
 
-function NetworkWatchView({ onClose, onAdd, localEntries = [] }) {
+function NetworkWatchView({ onClose, onAdd, dark, toggle, openSettings, openMonitoring, localEntries = [] }) {
   const modalRef = useModalA11y(typeof onClose === 'function' ? onClose : null);
   const [data, setData] = useState(null);
   const [scanning, setScanning] = useState(false);
@@ -1288,26 +1283,20 @@ function NetworkWatchView({ onClose, onAdd, localEntries = [] }) {
 
   return (
     <div ref={modalRef} role="dialog" aria-modal="true" aria-label="Network Watch" tabIndex={-1}
-         className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 outline-none" onClick={onClose}>
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl h-[85vh] flex flex-col" onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
-          <div>
-            <h2 className="text-lg font-bold text-slate-800">Network Watch</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Devices seen on your network · {kb} KB stored
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <button onClick={scan} disabled={scanning}
-                    className="px-3 py-1.5 text-sm rounded-lg bg-slate-800 text-white hover:bg-slate-900 disabled:opacity-50 transition-colors">
+         className="monRoot monModal watch-page">
+      <Workspace title="Network Watch" active="ledger" select={id=>id==='config'?openSettings():openMonitoring()} onClose={onClose} toggle={toggle} dark={dark}
+       sections={[
+        {id:'ledger',label:'Device history',group:'Discovery',icon:Wifi},
+        {id:'config',label:'Watch settings',group:'Discovery',icon:Settings},
+        {id:'monitoring',label:'Device monitoring',group:'Monitoring',icon:Monitor},
+       ]}>
+        <div className="heading bt wrap">
+          <div><h1>Network Watch</h1><p className="hint">Devices seen on your network · {kb} KB stored</p></div>
+            <button onClick={scan} disabled={scanning} className="nx mainbtn">
               {scanning ? 'Scanning…' : 'Scan now'}
             </button>
-            <button onClick={onClose} aria-label="Close" className="p-2 hover:bg-slate-100 rounded-lg transition-colors">
-              <X className="w-5 h-5 text-slate-400" />
-            </button>
-          </div>
         </div>
-
+        <section className="panel overflow-hidden">
         <div className="px-5 py-2.5 border-b border-slate-100 flex items-center gap-1.5 flex-wrap">
           {counts.map(c => (
             <button key={c.id} onClick={() => setFilter(c.id)}
@@ -1432,7 +1421,8 @@ function NetworkWatchView({ onClose, onAdd, localEntries = [] }) {
           Observing only — no alerts are sent. Randomised addresses are shown but are almost always
           a phone you already own.
         </div>
-      </div>
+        </section>
+      </Workspace>
     </div>
   );
 }
@@ -1789,7 +1779,6 @@ rest:
   return (
     <div className="space-y-6">
       <div>
-        <h3 className="text-sm font-semibold text-slate-700 mb-1">API Keys</h3>
         <p className="text-xs text-slate-500 leading-relaxed">
           Give each client its own key — Home Assistant, a phone, a script. Revoking one leaves the others working.
           Pass the key as an <code className="font-mono bg-slate-100 px-1 rounded">X-API-Key</code> header.
@@ -1994,6 +1983,8 @@ function UpdatesTab() {
   function renderBody(body) {
     if (!body) return null;
     return body.split(/\n{2,}/).map((para, i) => {
+      const guide = para.match(/^\[([^\]]+)\]\((https:\/\/github\.com\/xy-io\/ip-manager\/wiki\/[a-zA-Z0-9-]+)\)$/);
+      if (guide) return <a key={i} className="tx mb-2" href={guide[2]} target="_blank" rel="noreferrer">{guide[1]} ↗</a>;
       const parts = para.split(/\*\*(.+?)\*\*/g).map((c, j) =>
         j % 2 === 1 ? <strong key={j}>{c}</strong> : c
       );
@@ -2002,12 +1993,8 @@ function UpdatesTab() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h3 className="text-base font-semibold text-slate-800 mb-1">Updates</h3>
-        <p className="text-xs text-slate-500">Check for new releases and review the latest browser update.</p>
-      </div>
-
+    <div className="split settings-updates">
+      <section className="panel">
       <UpdateProgress release={versionError || checking ? null : versionInfo} onRefresh={doVersionCheck}>
       <div className="border border-slate-200 rounded-xl p-4 space-y-3">
         <div className="flex items-center justify-between">
@@ -2064,10 +2051,11 @@ function UpdatesTab() {
       </div>
 
       </UpdateProgress>
+      </section>
 
       {/* Release log */}
       {entries && entries.length > 0 && (
-        <div className="space-y-2">
+        <div className="panel space-y-2">
           <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Release Log · <a className="text-indigo-600" href="https://github.com/xy-io/ip-manager/releases" target="_blank" rel="noreferrer">All releases on GitHub ↗</a></p>
           {entries.slice(0,3).map((entry, idx) => (
             <div key={entry.version} className="border border-slate-200 rounded-xl overflow-hidden">
@@ -2187,7 +2175,7 @@ function SupportTab({ ipData, networks }) {
   );
 }
 
-function DnsTab({ networks, dnsConfig, dnsStatus, dnsLoading, onSave, onRun }) {
+function DnsTab({ mark, networks, dnsConfig, dnsStatus, dnsLoading, onSave, onRun }) {
   const [localCfg, setLocalCfg] = React.useState(() => {
     const init = {};
     (networks || []).forEach(n => {
@@ -2196,12 +2184,20 @@ function DnsTab({ networks, dnsConfig, dnsStatus, dnsLoading, onSave, onRun }) {
     });
     return init;
   });
-  const [saving, setSaving] = React.useState(null); // networkId being saved
+  const [saving, setSaving] = React.useState(null);
+  const [feedback, report] = useState('');
+  const baseline = useRef(localCfg);
+  useEffect(()=>mark(JSON.stringify(localCfg)!==JSON.stringify(baseline.current)),[localCfg, mark]);
 
   const handleSave = async (networkId) => {
     setSaving(networkId);
     const cfg = localCfg[networkId] || { server: '', enabled: true };
-    await onSave({ networkId, server: cfg.server, enabled: cfg.enabled });
+    const ok = await onSave({ networkId, server: cfg.server, enabled: cfg.enabled });
+    if(ok){
+      baseline.current = {...baseline.current,[networkId]:cfg};
+      setLocalCfg(prev=>({...prev}));
+    }
+    report(ok?'DNS settings saved.':'Could not save DNS settings. Check your connection and retry.');
     setSaving(null);
   };
 
@@ -2219,7 +2215,7 @@ function DnsTab({ networks, dnsConfig, dnsStatus, dnsLoading, onSave, onRun }) {
   return (
     <div className="space-y-5">
       <div>
-        <h3 className="text-base font-semibold text-slate-800">DNS Reverse Lookup</h3>
+        {feedback && <div role="status" className="notice mb-3">{feedback}</div>}
         <p className="text-sm text-slate-500 mt-0.5">
           Configure a DNS server per network for PTR record lookups. Each network can point to its own resolver (e.g. a local Pi-hole or router).
         </p>
@@ -2237,12 +2233,8 @@ function DnsTab({ networks, dnsConfig, dnsStatus, dnsLoading, onSave, onRun }) {
               </div>
               <label className="flex items-center gap-2 cursor-pointer">
                 <span className="text-xs text-slate-500">Enabled</span>
-                <div
-                  onClick={() => setLocalCfg(prev => ({ ...prev, [network.id]: { ...cfg, enabled: !cfg.enabled } }))}
-                  className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors cursor-pointer ${cfg.enabled ? 'bg-emerald-500' : 'bg-slate-300'}`}
-                >
-                  <span className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${cfg.enabled ? 'translate-x-4' : 'translate-x-1'}`} />
-                </div>
+                <button type="button" role="switch" aria-label={'Enable DNS for '+network.networkName} aria-checked={cfg.enabled} className="sw"
+                  onClick={() => setLocalCfg(prev => ({ ...prev, [network.id]: { ...cfg, enabled: !cfg.enabled } }))} />
               </label>
             </div>
 
@@ -2312,8 +2304,7 @@ function DnsTab({ networks, dnsConfig, dnsStatus, dnsLoading, onSave, onRun }) {
   );
 }
 
-function SettingsModal({ config, onSave, onClose, onClear, locations, onRenameLocation, onDeleteLocation, tags, onRenameTag, onDeleteTag, canDeleteNetwork, onDeleteNetwork, showFreeInList, onToggleShowFreeInList, ipData, networks, onRestore, dnsConfig, dnsStatus, dnsLoading, onSaveDnsConfig, onRunDns, proxmoxSyncConfig, proxmoxSyncStatus, proxmoxSyncLoading, onSaveProxmoxSyncConfig, onRunProxmoxSync, updateAvailable, initialTab, onOpenWatch, onRegistrar, onNotifications }) {
-  const modalRef = useModalA11y(typeof onClose === 'function' ? onClose : null);
+function SettingsModal({ config, onSave, onClose, onClear, locations, onRenameLocation, onDeleteLocation, tags, onRenameTag, onDeleteTag, canDeleteNetwork, onDeleteNetwork, showFreeInList, onToggleShowFreeInList, ipData, networks, onRestore, dnsConfig, dnsStatus, dnsLoading, onSaveDnsConfig, onRunDns, proxmoxSyncConfig, proxmoxSyncStatus, proxmoxSyncLoading, onSaveProxmoxSyncConfig, onRunProxmoxSync, updateAvailable, initialTab, onOpenWatch, onRegistrar, dark, toggle }) {
   const [form, setForm] = useState({
     networkName: config.networkName,
     subnet: config.subnet,
@@ -2348,12 +2339,33 @@ function SettingsModal({ config, onSave, onClose, onClear, locations, onRenameLo
   const [showSyncToken, setShowSyncToken] = useState(false);
   const [proxSyncSaved, setProxSyncSaved] = useState(false);
   const [activeTab, setActiveTab] = useState(initialTab || 'network');
-
   // Account / change-password state
   const [pwForm, setPwForm] = useState({ currentPassword: '', newUsername: '', newPassword: '', confirmPassword: '' });
   const [pwError, setPwError] = useState('');
   const [pwSuccess, setPwSuccess] = useState(false);
   const [pwLoading, setPwLoading] = useState(false);
+
+  const passwordDirty = !pwSuccess && Object.values(pwForm).some(Boolean);
+  const [childDirty, mark] = useState(false);
+  const [proxError, setProxError] = useState('');
+  const baseline = useRef({ network: form, proxmox: proxSyncForm });
+  const dirty = childDirty || JSON.stringify(form) !== JSON.stringify(baseline.current.network)
+    || JSON.stringify(proxSyncForm) !== JSON.stringify(baseline.current.proxmox)
+    || !!(editingLoc || editingTag || newLocation || newTag || restorePreview);
+  const close = useCallback(() => { if (confirmLeave(dirty || passwordDirty)) onClose(); }, [dirty, passwordDirty, onClose]);
+  const modalRef = useModalA11y(close);
+  useDraftWarning(dirty || passwordDirty);
+  const navigate = id => {
+    if(!confirmLeave(dirty || passwordDirty)) return false;
+    setForm(baseline.current.network);
+    setProxSyncForm(baseline.current.proxmox);
+    setEditingLoc(null); setEditingTag(null); setNewLocation(''); setNewTag('');
+    setPwForm({currentPassword:'',newUsername:'',newPassword:'',confirmPassword:''});
+    setPwError(''); setPwSuccess(false); setConfirmRestore(false); setRestorePreview(null);
+    setConfirmClear(false); setConfirmDeleteNetwork(false); setShowSyncToken(false);
+    mark(false); setError(''); setProxError(''); setActiveTab(id);
+    modalRef.current?.scrollTo(0,0);
+  };
 
   const handleChangePassword = async () => {
     setPwError('');
@@ -2486,216 +2498,27 @@ function SettingsModal({ config, onSave, onClose, onClear, locations, onRenameLo
     onSave(newConfig); // parent handles persistence (API or localStorage)
   };
 
-  const f = (key) => ({ value: form[key], onChange: e => setForm(p => ({ ...p, [key]: e.target.value })) });
   const inputCls = "w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent text-sm";
   const labelCls = "block text-sm font-medium text-slate-700 mb-1";
 
-  const settingsTabs = [
-    { id: 'network',  label: 'Network' },
-    { id: 'dns',      label: 'DNS' },
-    { id: 'proxmox',  label: 'Proxmox Sync' },
-    { id: 'backup',   label: 'Backup' },
-    { id: 'manage',   label: 'Locations & Tags' },
-    { id: 'presence', label: 'ARP & Presence' },
-    { id: 'api',      label: 'API Keys' },
-    { id: 'security', label: 'Security' },
-    { id: 'notifications', label: 'Notifications' },
-    { id: 'registrar', label: 'Domain Registrars' },
-    { id: 'watch',    label: 'Network Watch' },
-    { id: 'activity', label: 'Activity' },
-    { id: 'account',  label: 'Account' },
-    { id: 'updates',  label: 'Updates' },
-    { id: 'support',  label: 'Support' },
-  ];
-
+  const sections = settingsSections.map(x=>({...x,badge:x.id==='updates' && updateAvailable}));
+  const section = sections.find(x=>x.id===activeTab);
+  const subnet = normaliseSubnet(form.subnet);
   return (
-    <div ref={modalRef} role="dialog" aria-modal="true" aria-label="Settings" tabIndex={-1}
-         className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 outline-none" onClick={onClose}>
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl h-[88vh] flex flex-col" onClick={e => e.stopPropagation()}>
-
-        {/* Header */}
-        <div className="p-5 border-b border-slate-200 flex items-center justify-between flex-shrink-0">
-          <div>
-            <h2 className="text-xl font-bold text-slate-800 flex items-center gap-2">
-              <Settings className="w-5 h-5 text-slate-500" />
-              Settings
-            </h2>
-            <p className="text-sm text-slate-500 mt-0.5">Configure your network and app preferences · <span className="font-mono">{APP_VERSION}</span></p>
-          </div>
-          <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-lg transition-colors">
-            <X className="w-5 h-5 text-slate-500" />
-          </button>
-        </div>
-
-        {/* Body: sidebar + content */}
-        <div className="flex flex-1 overflow-hidden">
-
-          {/* Sidebar nav */}
-          <div className={`w-44 border-r border-slate-100 py-3 flex-shrink-0 bg-slate-50 overflow-y-auto rounded-bl-2xl flex-col ${activeTab === 'updates' ? 'hidden sm:flex' : 'flex'}`}>
-            <div className="flex-1">
-              {settingsTabs.map(tab => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => tab.id === 'notifications' ? onNotifications() : setActiveTab(tab.id)}
-                  className={`w-full text-left px-4 py-2.5 text-sm transition-colors flex items-center justify-between ${activeTab === tab.id ? 'bg-white text-slate-800 font-semibold shadow-sm border-r-2 border-emerald-500' : 'text-slate-500 hover:text-slate-700 hover:bg-white/60'}`}
-                >
-                  {tab.label}
-                  {tab.id === 'updates' && updateAvailable && (
-                    <span className="w-2 h-2 rounded-full bg-amber-400 flex-shrink-0" />
-                  )}
-                </button>
-              ))}
-            </div>
-            <div className="px-4 py-3 border-t border-slate-200 flex-shrink-0">
-              <p className="text-xs text-slate-400 font-mono">IP Manager {APP_VERSION}</p>
-            </div>
-          </div>
-
-          {/* Content pane */}
-          <div className={`flex-1 overflow-y-auto ${activeTab === 'updates' ? 'min-w-0 p-3 sm:p-6' : 'p-6'}`}>
-            {activeTab === 'updates' && (
-              <select aria-label="Settings section" className="sm:hidden w-full rounded-lg border border-slate-200 bg-white px-3 py-2 mb-3 text-sm text-slate-700"
-                value={activeTab} onChange={e => e.target.value === 'notifications' ? onNotifications() : setActiveTab(e.target.value)}>
-                {settingsTabs.map(tab => <option key={tab.id} value={tab.id}>{tab.label}</option>)}
-              </select>
-            )}
-
-            {/* ── NETWORK TAB ── */}
-            {activeTab === 'network' && (
-              <form onSubmit={handleSave} className="space-y-5">
-                <div>
-                  <h3 className="text-base font-semibold text-slate-800 mb-1">Network Configuration</h3>
-                  <p className="text-xs text-slate-500 mb-4">Define the IP layout for this network. Changes take effect when you click Save.</p>
-                </div>
-
-                {/* Network identity */}
-                <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-4">
-                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Network Identity</p>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className={labelCls}>Network Name</label>
-                      <input type="text" className={inputCls} placeholder="e.g. Home Network" {...f('networkName')} />
-                    </div>
-                    <div>
-                      <label className={labelCls}>Subnet Prefix</label>
-                      <input type="text" className={inputCls} placeholder="e.g. 192.168.0 or 192.168" {...f('subnet')} />
-                      <p className="text-xs text-slate-400 mt-1">Paste the network address — trailing zeros stripped automatically.</p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* DHCP + Static side by side */}
-                <div className="grid grid-cols-2 gap-4">
-                  {/* DHCP range */}
-                  <div className="p-4 bg-amber-50 rounded-xl border border-amber-200 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <p className="text-xs font-semibold text-amber-700 uppercase tracking-wider">⚡ DHCP Pool</p>
-                      <label className="flex items-center gap-2 cursor-pointer select-none">
-                        <span className="text-xs text-amber-700 font-medium">{form.dhcpEnabled ? 'On' : 'Off'}</span>
-                        <button
-                          type="button"
-                          onClick={() => setForm(f => ({ ...f, dhcpEnabled: !f.dhcpEnabled }))}
-                          className={`relative inline-flex h-5 w-9 flex-shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${form.dhcpEnabled ? 'bg-amber-500' : 'bg-slate-300'}`}
-                        >
-                          <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ${form.dhcpEnabled ? 'translate-x-4' : 'translate-x-0'}`} />
-                        </button>
-                      </label>
-                    </div>
-                    {form.dhcpEnabled ? (
-                      <div className="grid grid-cols-2 gap-2">
-                        <div>
-                          <label className={labelCls}>Start</label>
-                          <input type="text" className={inputCls} placeholder={subnetOctetCount(form.subnet) === 2 ? "0.1" : "1"} {...f('dhcpStart')} />
-                        </div>
-                        <div>
-                          <label className={labelCls}>End</label>
-                          <input type="text" className={inputCls} placeholder={subnetOctetCount(form.subnet) === 2 ? "0.254" : "170"} {...f('dhcpEnd')} />
-                        </div>
-                      </div>
-                    ) : (
-                      <p className="text-xs text-amber-600">No DHCP pool — all IPs treated as static.</p>
-                    )}
-                  </div>
-
-                  {/* Static range */}
-                  <div className="p-4 bg-emerald-50 rounded-xl border border-emerald-200 space-y-3">
-                    <p className="text-xs font-semibold text-emerald-700 uppercase tracking-wider">🖥 Static Range</p>
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label className={labelCls}>Start</label>
-                        <input type="text" className={inputCls} placeholder={subnetOctetCount(form.subnet) === 2 ? "1.1" : "171"} {...f('staticStart')} />
-                      </div>
-                      <div>
-                        <label className={labelCls}>End</label>
-                        <input type="text" className={inputCls} placeholder={subnetOctetCount(form.subnet) === 2 ? "254.254" : "254"} {...f('staticEnd')} />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* DHCP Reservations */}
-                {form.dhcpEnabled && (
-                  <div className="p-4 bg-blue-50 rounded-xl border border-blue-200 space-y-3">
-                    <p className="text-xs font-semibold text-blue-700 uppercase tracking-wider">🔒 DHCP Reservations</p>
-                    <div>
-                      <label className={labelCls}>Reserved IPs (host portions)</label>
-                      <input type="text" className={inputCls} placeholder={subnetOctetCount(form.subnet) === 2 ? "e.g. 0.6, 0.50" : "e.g. 6, 50"} {...f('fixedInDHCP')} />
-                      <p className="text-xs text-slate-400 mt-1">Comma-separated — inside or outside the DHCP pool.</p>
-                    </div>
-                  </div>
-                )}
-
-                {error && (
-                  <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
-                    <AlertCircle className="w-4 h-4 flex-shrink-0" />
-                    {error}
-                  </div>
-                )}
-
-                {/* Preview */}
-                {(() => { const ps = normaliseSubnet(form.subnet); return (
-                  <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs font-mono text-slate-500 space-y-1">
-                    <p><span className="text-slate-400">Network:      </span>{subnetCIDR(ps)}</p>
-                    {form.dhcpEnabled
-                      ? <p><span className="text-slate-400">DHCP pool:    </span>{ps}.{form.dhcpStart} – {ps}.{form.dhcpEnd}</p>
-                      : <p><span className="text-slate-400">DHCP pool:    </span><span className="text-slate-400 not-italic">disabled</span></p>}
-                    <p><span className="text-slate-400">Static range: </span>{ps}.{form.staticStart} – {ps}.{form.staticEnd}</p>
-                    {form.dhcpEnabled && form.fixedInDHCP && <p><span className="text-slate-400">Fixed IPs:    </span>{form.fixedInDHCP.split(',').map(s => `${ps}.${s.trim()}`).join(', ')}</p>}
-                  </div>
-                ); })()}
-
-                <button
-                  type="submit"
-                  className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-lg transition-colors"
-                >
-                  <Save className="w-4 h-4" />
-                  Save Network Settings
-                </button>
-
-                {/* Display Preferences */}
-                <div className="pt-4 border-t border-slate-200">
-                  <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Display</p>
-                  <label className="flex items-center justify-between gap-3 cursor-pointer select-none group">
-                    <div>
-                      <p className="text-sm font-medium text-slate-700">Show free IP cards in main list</p>
-                      <p className="text-xs text-slate-400 mt-0.5">Turn off for large /16 subnets — hiding free cards keeps the page fast.</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={onToggleShowFreeInList}
-                      className={`relative inline-flex h-6 w-11 flex-shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${showFreeInList ? 'bg-emerald-500' : 'bg-slate-300'}`}
-                    >
-                      <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ${showFreeInList ? 'translate-x-5' : 'translate-x-0'}`} />
-                    </button>
-                  </label>
-                </div>
-              </form>
-            )}
+    <div ref={modalRef} role="dialog" aria-modal="true" aria-label="Settings" tabIndex={-1} className="monRoot monModal settings-page">
+      <Workspace title="Settings" sections={sections} active={activeTab} select={navigate} onClose={close} dark={dark} toggle={toggle} searchable menuLabel="Settings section">
+        {activeTab !== 'notifications' && <div className="heading bt wrap">
+          <div><h1>{section.label}</h1><p className="hint">{section.hint}</p></div>
+          {activeTab==='network' && <button type="submit" form="network-settings" className="nx mainbtn"><Check size={16}/>Save changes</button>}
+        </div>}
+        {error && <div role="alert" className="notice bad mb-4">{error}</div>}
+        {proxError && <div role="alert" className="notice bad mb-4">{proxError}</div>}
+        <div key={activeTab} className={['network','notifications','updates'].includes(activeTab)?'':'settings-body panel'}>
+          {activeTab==='network' && <NetworkSettings form={form} setForm={setForm} save={handleSave} subnet={subnet} cidr={subnetCIDR(subnet)} showFree={showFreeInList} onFree={onToggleShowFreeInList} open={navigate}/>}
 
             {/* ── DNS TAB ── */}
             {activeTab === 'dns' && onSaveDnsConfig && (
-              <DnsTab
+              <DnsTab mark={mark}
                 networks={networks}
                 dnsConfig={dnsConfig}
                 dnsStatus={dnsStatus}
@@ -2786,7 +2609,9 @@ function SettingsModal({ config, onSave, onClose, onClear, locations, onRenameLo
                   <button
                     type="button"
                     onClick={async () => {
-                      await onSaveProxmoxSyncConfig(proxSyncForm);
+                      if(!await onSaveProxmoxSyncConfig(proxSyncForm)) return setProxError('Unable to save Proxmox settings. Check the host and credentials.');
+                      baseline.current.proxmox=proxSyncForm;
+                      setProxError('');
                       setProxSyncSaved(true);
                       setTimeout(() => setProxSyncSaved(false), 2000);
                     }}
@@ -3073,7 +2898,6 @@ function SettingsModal({ config, onSave, onClose, onClear, locations, onRenameLo
             {activeTab === 'account' && (
               <div className="space-y-6">
                 <div>
-                  <h3 className="text-base font-semibold text-slate-800 mb-1">Account</h3>
                   <p className="text-xs text-slate-500 mb-4">Update your login credentials. You will be signed out after saving.</p>
                 </div>
 
@@ -3178,7 +3002,7 @@ function SettingsModal({ config, onSave, onClose, onClear, locations, onRenameLo
 
             {/* ── ARP & PRESENCE TAB ── */}
             {activeTab === 'presence' && (
-              <ArpPresenceTab />
+              <ArpPresenceTab mark={mark}/>
             )}
 
             {/* ── API KEYS TAB ── */}
@@ -3193,13 +3017,12 @@ function SettingsModal({ config, onSave, onClose, onClear, locations, onRenameLo
 
             {/* ── NOTIFICATIONS TAB ── */}
             {activeTab === 'notifications' && (
-              <button onClick={onNotifications}>Open notification settings</button>
+              <ModalSuspense><NotificationSettings mark={mark}/></ModalSuspense>
             )}
 
             {/* ── NETWORK WATCH TAB ── */}
             {activeTab === 'registrar' && (
               <div className="space-y-3 text-sm text-slate-600">
-                <h3 className="font-semibold text-slate-800">Domain Registrars</h3>
                 <p>Optionally sync registrations from Cloudflare, Amazon Route 53 Domains, Namecheap or Porkbun. Manual entries keep using free public registry lookups.</p>
                 <button type="button" className="rounded-lg bg-teal-700 text-white px-4 py-2" onClick={onRegistrar}>Registrar settings</button>
               </div>
@@ -3226,9 +3049,8 @@ function SettingsModal({ config, onSave, onClose, onClear, locations, onRenameLo
               <SupportTab ipData={ipData} networks={networks} />
             )}
 
-          </div>
         </div>
-      </div>
+      </Workspace>
     </div>
   );
 }
@@ -4015,38 +3837,7 @@ const groupIPsIntoRanges = (ips, subnet = DEFAULT_NETWORK_CONFIG.subnet) => {
   return ranges;
 };
 
-// ── App Logo ───────────────────────────────────────────────────────────────────────────────
-function SubnetGridLogo({ size = 32 }) {
-  const r = Math.round(size * 0.22);
-  const cell = Math.round(size * 0.141);
-  const gap  = Math.round(size * 0.031);
-  const start = Math.round((size - 4 * cell - 3 * gap) / 2);
-  const pos = (i) => start + i * (cell + gap);
-  // Colours: slate=outside-range, emerald=assigned, light-emerald=free
-  const colours = [
-    '#334155','#334155','#334155','#334155',
-    '#10b981','#10b981','#10b981','#10b981',
-    '#10b981','#10b981','#10b981','#34d399',
-    '#10b981','#34d399','#34d399','#334155',
-  ];
-  return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} fill="none" xmlns="http://www.w3.org/2000/svg" style={{flexShrink:0}}>
-      <rect width={size} height={size} rx={r} fill="#0f172a"/>
-      {colours.map((fill, i) => (
-        <rect
-          key={i}
-          x={pos(i % 4)}
-          y={pos(Math.floor(i / 4))}
-          width={cell}
-          height={cell}
-          rx={Math.max(1, Math.round(cell * 0.22))}
-          fill={fill}
-          opacity={fill === '#34d399' ? (i === 11 ? 0.5 : i === 14 ? 0.3 : 0.8) : 1}
-        />
-      ))}
-    </svg>
-  );
-}
+
 
 // ── Subnet Visualiser Modal ────────────────────────────────────────────────────────────────
 function BulkEditModal({ count, onApply, onClose, types, locations, allTags }) {
@@ -5391,16 +5182,18 @@ export default function IPAddressManager() {
 
   const handleSaveDnsConfig = async ({ networkId, server, enabled }) => {
     try {
-      await fetch('/api/dns-config', {
+      const result = await fetch('/api/dns-config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ networkId, server, enabled }),
       });
+      if (!result.ok) return false;
       setDnsConfig(prev => ({
         ...prev,
         [networkId]: { ...(prev[networkId] || {}), server, enabled },
       }));
-    } catch {}
+      return true;
+    } catch { return false; }
   };
 
   // Load cached DNS results on mount (no auto-poll — runs every 24h server-side)
@@ -5466,13 +5259,15 @@ export default function IPAddressManager() {
 
   const handleSaveProxmoxSyncConfig = async (cfg) => {
     try {
-      await fetch('/api/proxmox-sync/config', {
+      const result = await fetch('/api/proxmox-sync/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(cfg),
       });
+      if (!result.ok) return false;
       setProxmoxSyncConfig(prev => ({ ...prev, ...cfg }));
-    } catch { /* ignore */ }
+      return true;
+    } catch { return false; }
   };
 
   const handleRunProxmoxSync = async () => {
@@ -6111,7 +5906,7 @@ export default function IPAddressManager() {
             setShowSettings(false);
           }}
           onClose={() => setShowSettings(false)}
-          onNotifications={() => { setShowSettings(false); setShowMonitoring('notifications'); }}
+          dark={darkMode} toggle={()=>setTheme(darkMode?'light':'dark')}
           onRegistrar={() => { setShowSettings(false); setShowDomains('registrar'); }}
           onOpenWatch={() => { setShowSettings(false); setShowWatch(true); }}
           onClear={() => {
@@ -6149,7 +5944,7 @@ export default function IPAddressManager() {
           onSaveProxmoxSyncConfig={handleSaveProxmoxSyncConfig}
           onRunProxmoxSync={handleRunProxmoxSync}
           updateAvailable={topLevelVersionInfo?.updateAvailable}
-          initialTab={topLevelVersionInfo?.updateAvailable ? 'updates' : undefined}
+          initialTab={showSettings==='watch'?'watch':topLevelVersionInfo?.updateAvailable ? 'updates' : undefined}
         />
       )}
 
@@ -6197,7 +5992,9 @@ export default function IPAddressManager() {
       {showTopology && <TopologyModal onClose={() => setShowTopology(false)} />}
       {showMdns && <MdnsModal onClose={() => setShowMdns(false)} onApply={applyMdnsSuggestions} />}
       {showWatch && (
-        <NetworkWatchView
+        <NetworkWatchView dark={darkMode} toggle={()=>setTheme(darkMode?'light':'dark')}
+          openSettings={()=>{setShowWatch(false); setShowSettings('watch')}}
+          openMonitoring={()=>{setShowWatch(false); setShowMonitoring('watch')}}
           onClose={() => setShowWatch(false)}
           localEntries={ipData}
           onAdd={(device) => {
@@ -6242,8 +6039,8 @@ export default function IPAddressManager() {
       )}
 
       {/* Domains View */}
-      {showMonitoring && <ModalSuspense><Monitoring initialPage={showMonitoring==='notifications'?5:0} onClose={()=>setShowMonitoring(false)} dark={darkMode} toggle={()=>setTheme(darkMode?'light':'dark')}/></ModalSuspense>}
-      {showDomains && <ModalSuspense><DomainsView initialSettings={showDomains === 'registrar'} onClose={() => { setShowDomains(false); fetchDomains(); }} /></ModalSuspense>}
+      {showMonitoring && <ModalSuspense><Monitoring initialPage={showMonitoring==='watch'?1:0} onClose={()=>setShowMonitoring(false)} dark={darkMode} toggle={()=>setTheme(darkMode?'light':'dark')}/></ModalSuspense>}
+      {showDomains && <ModalSuspense><DomainsView dark={darkMode} toggle={()=>setTheme(darkMode?'light':'dark')} initialSettings={showDomains === 'registrar'} onClose={() => { setShowDomains(false); fetchDomains(); }} /></ModalSuspense>}
 
       {/* QR Code Modal */}
       {qrItem && <QRModal item={qrItem} onClose={() => setQrItem(null)} />}
@@ -6273,7 +6070,7 @@ export default function IPAddressManager() {
 
               {/* LEFT ZONE */}
               <div className="flex items-center gap-2.5 flex-shrink-0">
-                <SubnetGridLogo size={32} />
+                <BrandIcon />
                 <span className="text-[15px] font-bold text-slate-800 hidden sm:block leading-none">IP Address Manager</span>
                 <span className="text-[14px] font-bold text-slate-800 block sm:hidden leading-none">IP Manager</span>
               </div>

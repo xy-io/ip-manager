@@ -1,8 +1,8 @@
 # IP Address Manager roadmap
 
-**Current release [v2.22.1](https://github.com/xy-io/ip-manager/releases/tag/v2.22.1)** · Updated 18 December 2026
+**Current release [v2.23.0](https://github.com/xy-io/ip-manager/releases/tag/v2.23.0)** · Updated 18 December 2026
 
-In **v2.22.1**, Settings and Monitoring open the same [Notifications](https://github.com/xy-io/ip-manager/wiki/Notifications) screen. Existing destinations and event choices stay in place.
+The full-page [Settings guide](https://github.com/xy-io/ip-manager/wiki/Settings) covers all 15 sections. Settings, Monitoring, Network Watch and Domain Tracker now share navigation and theme controls. The dashboard cards keep the same layout.
 
 Open **Monitoring** above the IP cards to add service checks, review incidents and send alerts through ntfy or another destination. Checks and publishing start off. Existing IP cards and the discovery ledger stay in place.
 
@@ -10,10 +10,8 @@ See the [upgrade and recovery instructions](https://github.com/xy-io/ip-manager/
 
 ## Proposed releases
 
-The monitoring work originally spread across three releases is combined in v2.22.0. [Monitoring guide](https://github.com/xy-io/ip-manager/wiki/Monitoring)
-
-- **v2.23.0** · Improve monitoring from field feedback. Priorities include richer dependency views, more import formats, new-device alerts and parity with the native client.
-- **v2.24.0** · Evaluate long-term history storage, external probes and additional integrations after measuring server load.
+- **v2.24.0** · Review monitoring feedback, dependency views, additional import formats, new-device alerts and parity with the native client.
+- **Later** · Evaluate long-term history storage, external probes and additional integrations after measuring server load.
 
 Targets may change. No release dates are set.
 
@@ -46,6 +44,7 @@ See the [changelog](./CHANGELOG.md) for full release notes.
 
 | Version | Feature |
 |---------|---------|
+| v2.23.0 | Full-page Settings, search, shared navigation, consistent branding, mobile section menus and draft warnings |
 | v2.22.1 | Unified notification settings, ntfy phone setup, shared destinations and verified test results |
 | v2.22.0 | Device profiles, service checks, incidents, ntfy and other destinations, status pages and Kuma import |
 | v2.21.5 | Independent web updates, reconnectable progress, verified version and recovery |

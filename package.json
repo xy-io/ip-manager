@@ -1,6 +1,6 @@
 {
   "name": "ip-manager",
-  "version": "2.22.1",
+  "version": "2.23.0",
   "description": "Home Network IP Address Manager",
   "type": "module",
   "scripts": {
