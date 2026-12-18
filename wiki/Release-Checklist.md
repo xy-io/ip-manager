@@ -100,3 +100,5 @@ Use an isolated database with simulated RDAP and Cloudflare responses. Add a man
 Update both ROADMAP.md and IP_Manager_Roadmap.docx. Verify the three newest releases on GitHub and the marketing site.
 
 For v2.21.1 and later, cancel a selection, confirm individual and bulk links, and verify that a stale selection changes nothing. Check IDs before and after unlinking with automatic import enabled. Simulate a Cloudflare outage, missing RDAP dates and successful recovery. Verify the setup links and all four counts in light and dark mode.
+
+For v2.21.2 and later, exercise all four registrars with synthetic credentials and overlapping lists. Verify independent sync and disconnect, pagination, incomplete responses, invalid credentials and preservation of existing Cloudflare links. Check the public lookup explanation and source filters. Run native list and refresh against all four sources. Record whether provider checks used fixtures or live accounts.

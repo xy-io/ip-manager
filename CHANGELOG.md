@@ -6,6 +6,16 @@ The current version's release notes are always shown in [README.md](./README.md)
 
 ---
 
+## v2.21.2
+
+Open **Tools → Domains → Registrar settings** to connect Amazon Route 53 Domains, Namecheap or Porkbun alongside Cloudflare. Each connection has its own daily sync, import review and automatic import setting. Existing Cloudflare links stay in place. Manual tracking uses free public registry lookups without an account.
+
+The tracker labels manual records **Manual · Public lookup**. Expand **How do public lookups work?** for the technical explanation. Use HTTPS when adding credentials. All connectors request registration lists only. Namecheap requires an allowed public IPv4 address and its key can grant broader access.
+
+The public `apiVersion` stays at 1.2. New session-only GET and POST routes are `/api/registrar/route53`, `/api/registrar/namecheap` and `/api/registrar/porkbun`. The existing Cloudflare route and domain response format are unchanged.
+
+---
+
 ## v2.21.1
 
 In **Tools → Domains → Registrar settings**, choose individual matches or select **Link all**. Review the names and confirm to keep the same records and IDs. Unlink from a domain’s **Registration details** to return to manual RDAP. Automatic import never links manual entries.

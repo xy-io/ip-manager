@@ -116,9 +116,9 @@ lsof -i :3001
 
 ---
 
-## Domain Tracker: "Could not fetch RDAP data"
+## Domain Tracker public lookup failures
 
-- Some TLDs don't publish public RDAP servers — this is a registry limitation, not a bug
+- Some domain endings have no public lookup service. Others omit expiry dates. For connected accounts, check the selected registrar’s last sync and [setup requirements](Domain-Tracker).
 - Try refreshing — transient failures are common
 - Check if the IANA bootstrap is reachable from the server: `curl https://data.iana.org/rdap/dns.json`
 - If many domains are failing simultaneously, the IANA bootstrap cache may be stale — restart the service: `systemctl restart ip-manager-api`

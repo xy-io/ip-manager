@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import {
   Globe,
+  Server,
+  Tag,
+  KeyRound,
   Cloud,
   Plus,
   Settings2,
@@ -18,7 +21,52 @@ import {
 } from 'lucide-react';
 import { useModalA11y } from '../shared/common';
 
-const endpoint = '/api/registrar/cloudflare';
+const registrars = {
+  cloudflare: {
+    name: 'Cloudflare',
+    account: 'Account ID',
+    secret: 'API token',
+    guide: 'https://dash.cloudflare.com/profile/api-tokens',
+    intro: 'Connect with a read-only token. Only domains registered through Cloudflare will appear.',
+  },
+  route53: {
+    name: 'Route 53 Domains',
+    account: 'Access key ID',
+    secret: 'Secret access key',
+    guide: 'https://console.aws.amazon.com/iam/',
+    intro: 'List domains registered through Amazon Route 53. Hosted zones alone do not count.',
+    steps: [
+      'In AWS IAM, create a dedicated identity with only route53domains:ListDomains on resource *.',
+      'Create an access key for that identity. Use its access key ID and secret below. Temporary session keys are unsupported.',
+    ],
+  },
+  namecheap: {
+    name: 'Namecheap',
+    account: 'Username',
+    secret: 'API key',
+    guide: 'https://www.namecheap.com/support/api/intro/',
+    intro: 'Requires Namecheap API access and an allowed public IPv4 address.',
+    steps: [
+      'Open Profile → Tools → Namecheap API Access. Check eligibility and enable production API access.',
+      'Allow the public IPv4 address your server uses to reach the internet. Enter that same address below.',
+      'This key may grant write access. IP Manager only requests your domain list. Use manual tracking if you prefer not to share a broad key.',
+    ],
+  },
+  porkbun: {
+    name: 'Porkbun',
+    account: 'API key',
+    secret: 'Secret API key',
+    guide: 'https://porkbun.com/account/api',
+    intro: 'Connect a key with read access to your Porkbun domain list.',
+    steps: [
+      'In Porkbun API settings, create a dedicated read-only key with access to the domains you want to track.',
+      'Copy both keys below. No DNS or purchase permissions are needed.',
+    ],
+  },
+};
+const keys = Object.keys(registrars);
+const endpoint = (key) => '/api/registrar/' + key;
+const manual = 'Manual · Public lookup';
 async function request(url, method = 'GET', data) {
   const response = await fetch(url, {
     method,
@@ -29,11 +77,17 @@ async function request(url, method = 'GET', data) {
   if (!response.ok) throw new Error(result.error || 'Request failed');
   return result;
 }
-function Provider({ cloud }) {
+function BrandIcon({ name }) {
+  if (name === registrars.route53.name) return <Server />;
+  if (name === registrars.namecheap.name) return <Tag />;
+  if (name === registrars.porkbun.name) return <KeyRound />;
+  return <Cloud fill="currentColor" />;
+}
+function Provider({ cloud, name }) {
   return (
     <span className={'provider ' + (cloud ? 'orange' : 'blue')}>
-      {cloud ? <Cloud fill="currentColor" /> : <Globe />}
-      {cloud ? 'Cloudflare' : 'Manual · RDAP'}
+      {cloud ? <BrandIcon name={name} /> : <Globe />}
+      {cloud ? name : manual}
     </span>
   );
 }
@@ -62,7 +116,8 @@ const groups = [
 export default function DomainsView({ onClose, initialSettings = false }) {
   const [settings, page] = useState(initialSettings),
     [rows, update] = useState([]),
-    [cfg, setCfg] = useState({}),
+    [accounts, setAccounts] = useState({}),
+    [provider, selectProvider] = useState('cloudflare'),
     [q, search] = useState(''),
     [status, filter] = useState(0),
     [src, source] = useState('All sources');
@@ -76,6 +131,9 @@ export default function DomainsView({ onClose, initialSettings = false }) {
     warn('');
   }, []);
   const ref = useModalA11y(dialog ? close : onClose);
+  const cfg = accounts[provider] || {};
+  const info = registrars[provider];
+  const active = Object.values(accounts).some((c) => c.syncing || c.enriching);
   const { connected: online, pending = [], matches = [], daily: sync, auto } = cfg;
   const reset = () => {
     search('');
@@ -85,23 +143,26 @@ export default function DomainsView({ onClose, initialSettings = false }) {
   const generation = React.useRef(0);
   async function load() {
     const current = ++generation.current;
-    const [a, b] = await Promise.allSettled([request('/api/domains'), request(endpoint)]);
+    const [a, ...states] = await Promise.allSettled([
+      request('/api/domains'),
+      ...keys.map((k) => request(endpoint(k))),
+    ]);
     if (current !== generation.current) return;
     if (a.status === 'fulfilled') update(a.value.data);
-    if (b.status === 'fulfilled') setCfg(b.value);
+    setAccounts(Object.fromEntries(keys.map((k, i) => [k, states[i].value || { failed: true }])));
     setLoading(false);
     if (a.status === 'rejected') warn('Unable to load tracked domains.');
-    else if (b.status === 'rejected')
+    else if (states.some((s) => s.status === 'rejected'))
       warn('Registrar settings unavailable. Manual tracking is still available.');
   }
   useEffect(() => {
     load();
   }, []);
   useEffect(() => {
-    if (busy || dialog || !(cfg.enriching || cfg.syncing)) return;
+    if (busy || dialog || !active) return;
     const timer = setTimeout(load, 3000);
     return () => clearTimeout(timer);
-  }, [cfg, busy, dialog]);
+  }, [accounts, busy, dialog, active]);
   async function run(task, after) {
     if (busy) return;
     generation.current++;
@@ -120,7 +181,14 @@ export default function DomainsView({ onClose, initialSettings = false }) {
     }
   }
   const command = (action, fields = {}, after) =>
-    run(() => request(endpoint, 'POST', { action, ...fields }), after);
+    run(
+      () =>
+        request(endpoint(action === 'unlink' ? dialog.unlink.source : provider), 'POST', {
+          action,
+          ...fields,
+        }),
+      after,
+    );
   const savePrefs = (daily, auto) => command('preferences', { daily, auto });
   const review = () => {
     pick([]);
@@ -136,7 +204,7 @@ export default function DomainsView({ onClose, initialSettings = false }) {
     .filter(
       (r) =>
         groups[status][1](days(r)) &&
-        (src === 'All sources' || (src === 'Cloudflare') === (r.source === 'cloudflare')) &&
+        (src === 'All sources' || src === (registrars[r.source]?.name || manual)) &&
         [r.domain, r.registrar].join(' ').toLowerCase().includes(q.toLowerCase()),
     )
     .sort((a, b) => (days(a) ?? Infinity) - (days(b) ?? Infinity));
@@ -189,7 +257,33 @@ export default function DomainsView({ onClose, initialSettings = false }) {
             </div>
           </div>
           {!dialog && notice}
-          {cfg.error && <p className="notice">{cfg.error}</p>}
+          {settings && (
+            <nav className="registrars" aria-label="Registrar accounts">
+              {keys.map((k) => (
+                <button
+                  key={k}
+                  disabled={busy}
+                  aria-pressed={provider === k}
+                  onClick={() => {
+                    selectProvider(k);
+                    warn('');
+                  }}
+                >
+                  {registrars[k].name}
+                  {accounts[k]?.connected && (
+                    <span aria-label="connected"> • {accounts[k].tracked}</span>
+                  )}
+                </button>
+              ))}
+            </nav>
+          )}
+          {keys
+            .filter((k) => accounts[k]?.error && (!settings || provider === k))
+            .map((k) => (
+              <p className="notice" key={k}>
+                {registrars[k].name} · {accounts[k].error}
+              </p>
+            ))}
           {busy && !dialog && <p role="status">Updating…</p>}
           {loading ? (
             <p>Loading domains…</p>
@@ -221,7 +315,7 @@ export default function DomainsView({ onClose, initialSettings = false }) {
                     value={src}
                     onChange={(e) => source(e.target.value)}
                   >
-                    {['All sources', 'Manual · RDAP', 'Cloudflare'].map((x) => (
+                    {['All sources', manual, ...keys.map((k) => registrars[k].name)].map((x) => (
                       <option key={x}>{x}</option>
                     ))}
                   </select>
@@ -233,22 +327,22 @@ export default function DomainsView({ onClose, initialSettings = false }) {
                 </span>
                 <span>
                   <Clock />
-                  Manual lookups every 24h
+                  Manual entries checked daily
                 </span>
               </div>
               <div className="grid">
                 {shown.map((r) => {
                   const { domain, id } = r,
                     d = days(r),
-                    isCF = r.source === 'cloudflare',
-                    paused = isCF && !cfg.linked?.includes(id);
+                    connectedSource = registrars[r.source]?.name,
+                    paused = connectedSource && !accounts[r.source]?.linked?.includes(id);
                   return (
                     <article
                       key={id}
                       className={d == null ? 'grey' : d <= 30 ? 'red' : d <= 60 ? 'gold' : 'green'}
                     >
                       <div className="line">
-                        <Provider cloud={isCF} />
+                        <Provider cloud={connectedSource} name={connectedSource} />
                         <span className="badge">
                           {d == null
                             ? 'Unknown'
@@ -266,7 +360,7 @@ export default function DomainsView({ onClose, initialSettings = false }) {
                           {d == null ? 'Expiry unavailable' : date(r.expiry)}
                         </span>
                         <span>
-                          {isCF ? (
+                          {connectedSource ? (
                             paused ? (
                               'Disconnected'
                             ) : r.autoRenew == null ? (
@@ -286,14 +380,14 @@ export default function DomainsView({ onClose, initialSettings = false }) {
                       <div className="dns">
                         {r.nameservers?.length
                           ? r.nameservers.map((ns) => <div key={ns}>{ns}</div>)
-                          : isCF && cfg.enriching && !paused
+                          : connectedSource && accounts[r.source]?.enriching && !paused
                             ? 'Checking nameservers…'
                             : 'Nameservers unavailable'}
                       </div>
                       <details>
                         <summary>Registration details</summary>
                         <div>Registered {r.registered ? date(r.registered) : 'date unknown'}</div>
-                        {isCF && (
+                        {connectedSource && (
                           <div>
                             Transfer lock {r.locked == null ? 'unknown' : r.locked ? 'on' : 'off'}
                           </div>
@@ -301,17 +395,23 @@ export default function DomainsView({ onClose, initialSettings = false }) {
                         {Array.isArray(r.status) && r.status.length > 0 && (
                           <div>Status · {r.status.join(', ')}</div>
                         )}
-                        {isCF && (
+                        {connectedSource && (
                           <button disabled={busy} onClick={() => show({ unlink: r })}>
-                            Unlink from Cloudflare
+                            Unlink from {connectedSource}
                           </button>
                         )}
                       </details>
-                      {r.error && <p className="notice">{r.error}</p>}
+                      {r.error && (
+                        <p className="notice">{r.error.replace(/RDAP/g, 'public registry lookup')}</p>
+                      )}
                       <footer>
                         <span>Checked {when(r.lastChecked)}</span>
                         <button
-                          title={isCF ? 'Refresh Cloudflare registrations' : 'Refresh RDAP'}
+                          title={
+                            connectedSource
+                              ? 'Refresh ' + connectedSource + ' registrations'
+                              : 'Refresh public registration details'
+                          }
                           aria-label={'Refresh ' + domain}
                           disabled={busy || paused}
                           onClick={() =>
@@ -334,16 +434,26 @@ export default function DomainsView({ onClose, initialSettings = false }) {
                 (rows.length ? (
                   <button onClick={reset}>No matches · Clear filters</button>
                 ) : (
-                  <p>Add a domain manually or connect Cloudflare Registrar to get started.</p>
+                  <p>Add a domain manually or connect a registrar to get started.</p>
                 ))}
               <div className="tip">
                 <Globe />
                 Manual tracking works without a registrar account.
-                {online && pending.length > 0 && (
-                  <button disabled={busy || !!cfg.error} onClick={review}>
-                    Review new Cloudflare domains ({pending.length}) <ChevronRight />
-                  </button>
-                )}
+                {keys
+                  .filter((k) => accounts[k]?.pending?.length)
+                  .map((k) => (
+                    <button
+                      key={k}
+                      disabled={busy || !!accounts[k].error}
+                      onClick={() => {
+                        selectProvider(k);
+                        review();
+                      }}
+                    >
+                      Review new {registrars[k].name} domains ({accounts[k].pending.length}){' '}
+                      <ChevronRight />
+                    </button>
+                  ))}
               </div>
             </>
           ) : (
@@ -353,10 +463,13 @@ export default function DomainsView({ onClose, initialSettings = false }) {
                   <div className="line">
                     <div className="brand">
                       <div className="logo">
-                        <Cloud fill="currentColor" />
+                        <BrandIcon name={info.name} />
                       </div>
                       <div>
-                        <h2>Cloudflare Registrar</h2>
+                        <h2>
+                          {info.name}
+                          {provider === 'cloudflare' ? ' Registrar' : ''}
+                        </h2>
                         <p>{online ? 'Account · •••• ' + cfg.suffix : 'Optional integration'}</p>
                       </div>
                     </div>
@@ -394,11 +507,10 @@ export default function DomainsView({ onClose, initialSettings = false }) {
                   ) : (
                     <>
                       <p className="space">
-                        Connect with your account ID and a read-only token. Only domains registered
-                        through Cloudflare will appear. Manual entries stay on RDAP unless you link them.
+                        {info.intro} Manual entries keep using public lookups unless you link them.
                       </p>
                       <button className="primary" onClick={() => show('connect')}>
-                        Connect Cloudflare
+                        Connect {info.name}
                       </button>
                     </>
                   )}
@@ -437,7 +549,7 @@ export default function DomainsView({ onClose, initialSettings = false }) {
                   ))}
                   {online && (
                     <button className="danger" disabled={busy} onClick={() => show('disconnect')}>
-                      Disconnect Cloudflare
+                      Disconnect {info.name}
                     </button>
                   )}
                 </section>
@@ -447,9 +559,17 @@ export default function DomainsView({ onClose, initialSettings = false }) {
                   <Provider cloud={false} />
                   <h2>Manual tracking</h2>
                   <p>
-                    Manual domains are checked every 24 hours using public RDAP data. No account or API
-                    token required.
+                    We check the public domain registry every 24 hours for expiry dates and nameservers.
+                    No account or API token is needed.
                   </p>
+                  <details>
+                    <summary>How do public lookups work?</summary>
+                    <p>
+                      IP Manager asks the registry for your domain’s public details using the
+                      Registration Data Access Protocol (RDAP). Some registries omit dates or
+                      nameservers. You can still track the domain without connecting a registrar.
+                    </p>
+                  </details>
                   <button onClick={() => show('add')}>
                     <Plus />
                     Add domain manually
@@ -462,7 +582,7 @@ export default function DomainsView({ onClose, initialSettings = false }) {
                       <h2>Import review</h2>
                     </div>
                     <p className="space">
-                      Automatic import only adds new domains. Manual matches stay on RDAP until you
+                      Automatic import only adds new domains. Matching entries stay manual until you
                       confirm a link.
                     </p>
                     {matches.length > 0 && (
@@ -493,8 +613,8 @@ export default function DomainsView({ onClose, initialSettings = false }) {
                 )}
                 <section className="note">
                   <Lock />
-                  Tokens are encrypted on the server. Disconnecting removes the stored credential and
-                  keeps tracked domains.
+                  Credentials are encrypted on the server. Disconnecting removes the stored credential
+                  and keeps tracked domains.
                 </section>
               </div>
             </div>
@@ -523,7 +643,7 @@ export default function DomainsView({ onClose, initialSettings = false }) {
               >
                 <Provider cloud={false} />
                 <h2>Add domain manually</h2>
-                <p>Enter a registered domain for daily RDAP checks.</p>
+                <p>Enter a registered domain. We’ll check its public registration details daily.</p>
                 <label>
                   <Globe />
                   <input autoFocus required name="domain" placeholder="example.org" />
@@ -536,8 +656,8 @@ export default function DomainsView({ onClose, initialSettings = false }) {
               <>
                 <h2>Link existing domains</h2>
                 <p>
-                  Choose the records to refresh through Cloudflare. Leave others unchecked to keep manual
-                  tracking.
+                  Choose the records to refresh through {info.name}. Leave others unchecked to keep
+                  manual tracking.
                 </p>
                 {matches.map((m) => (
                   <label className="choose" key={m.id}>
@@ -557,10 +677,10 @@ export default function DomainsView({ onClose, initialSettings = false }) {
               </>
             ) : Array.isArray(dialog.link) ? (
               <>
-                <h2>Link to Cloudflare?</h2>
+                <h2>Link to {info.name}?</h2>
                 <p className="space">
-                  Cloudflare will supply registration details for these records. Their IDs stay the same.
-                  You can unlink them under Registration details.
+                  {info.name} will supply registration details for these records. Their IDs stay the
+                  same. You can unlink them under Registration details.
                 </p>
                 {dialog.link.map((m) => (
                   <p key={m.id}>{m.domain}</p>
@@ -588,8 +708,9 @@ export default function DomainsView({ onClose, initialSettings = false }) {
               <>
                 <h2>Return to manual tracking?</h2>
                 <p className="space">
-                  {dialog.unlink.domain} will use RDAP again. The record stays in place. Cloudflare
-                  renewal and transfer lock fields will be removed. Automatic import won’t relink it.
+                  {dialog.unlink.domain} will use public registry lookups again. The record stays in
+                  place. Registrar renewal and transfer lock fields will be removed. Automatic import
+                  won’t relink it.
                 </p>
                 <button
                   className="primary"
@@ -607,7 +728,7 @@ export default function DomainsView({ onClose, initialSettings = false }) {
               </>
             ) : dialog === 'review' ? (
               <>
-                <Provider cloud />
+                <Provider cloud name={info.name} />
                 <h2>Review new domains</h2>
                 <p>Select the registrations to track. Existing entries are left alone.</p>
                 {pending.map((r) => (
@@ -643,68 +764,95 @@ export default function DomainsView({ onClose, initialSettings = false }) {
                   command('connect', {
                     account: form.get('account').trim(),
                     token: form.get('token').trim(),
+                    ip: form.get('ip')?.trim(),
                   });
                 }}
               >
-                <Provider cloud />
-                <h2>Connect Cloudflare</h2>
-                <ol className="setup">
-                  <li>
-                    In the{' '}
-                    <a href="https://dash.cloudflare.com/" target="_blank" rel="noopener noreferrer">
-                      Cloudflare dashboard
-                    </a>
-                    , choose your account. Press ⌘/Ctrl + K and search for{' '}
-                    <strong>Copy account ID</strong>.
-                  </li>
-                  <li>
-                    Open{' '}
-                    <a
-                      href="https://dash.cloudflare.com/profile/api-tokens"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      API Tokens
-                    </a>
-                    , choose <strong>Create Token</strong> and start from scratch.
-                  </li>
-                  <li>
-                    Choose <strong>Account → Registrar Domains → Read</strong>. Select only this account,
-                    create the token and paste it below. No DNS or write access is needed.
-                  </li>
-                </ol>
-                <p>Only Cloudflare registrations appear. Review matches before linking.</p>
+                <Provider cloud name={info.name} />
+                <h2>Connect {info.name}</h2>
+                {info.steps ? (
+                  <>
+                    <p>
+                      <a href={info.guide} target="_blank" rel="noopener noreferrer">
+                        Open {info.name} settings or guide ↗
+                      </a>
+                    </p>
+                    <ol className="setup">
+                      {info.steps.map((step) => (
+                        <li key={step}>{step}</li>
+                      ))}
+                    </ol>
+                  </>
+                ) : (
+                  <ol className="setup">
+                    <li>
+                      In the{' '}
+                      <a href="https://dash.cloudflare.com/" target="_blank" rel="noopener noreferrer">
+                        Cloudflare dashboard
+                      </a>
+                      , choose your account. Press ⌘/Ctrl + K and search for{' '}
+                      <strong>Copy account ID</strong>.
+                    </li>
+                    <li>
+                      Open{' '}
+                      <a
+                        href="https://dash.cloudflare.com/profile/api-tokens"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        API Tokens
+                      </a>
+                      , choose <strong>Create Token</strong> and start from scratch.
+                    </li>
+                    <li>
+                      Choose <strong>Account → Registrar Domains → Read</strong>. Select only this
+                      account, create the token and paste it below. No DNS or write access is needed.
+                    </li>
+                  </ol>
+                )}
+                <p>Review matches before linking. New domains require approval by default.</p>
                 {!window.isSecureContext && (
                   <p className="notice">
-                    This connection is not secure. Use HTTPS before sending a token.
+                    This connection is not secure. Use HTTPS before sending credentials.
                   </p>
                 )}
                 <label>
-                  Account ID
+                  {info.account}
                   <input
                     required
                     autoFocus
                     name="account"
-                    pattern="[A-Fa-f0-9]{32}"
-                    placeholder="32 characters"
+                    autoComplete="off"
+                    type={provider === 'porkbun' ? 'password' : 'text'}
+                    pattern={provider === 'cloudflare' ? '[A-Fa-f0-9]{32}' : undefined}
+                    placeholder={provider === 'cloudflare' ? '32 characters' : undefined}
                   />
                 </label>
                 <label>
-                  API token
+                  {info.secret}
                   <input name="token" type="password" required autoComplete="off" />
                 </label>
-                <button className="primary" disabled={busy}>
+                {provider === 'namecheap' && (
+                  <label>
+                    Allowed public IPv4
+                    <input name="ip" required placeholder="203.0.113.10" />
+                  </label>
+                )}
+                <button className="primary" disabled={busy || !window.isSecureContext}>
                   Connect account
                 </button>
               </form>
             ) : (
               <>
                 <h2>
-                  {dialog === 'disconnect' ? 'Disconnect Cloudflare?' : 'Remove ' + dialog.domain + '?'}
+                  {dialog === 'disconnect'
+                    ? 'Disconnect ' + info.name + '?'
+                    : 'Remove ' + dialog.domain + '?'}
                 </h2>
                 <p className="space">
                   {dialog === 'disconnect'
-                    ? 'Cloudflare updates pause. Manual RDAP checks continue and existing records stay visible.'
+                    ? info.name +
+                      ' updates pause. Public lookups for manual entries continue and existing records stay visible.'
                     : 'This only removes the local record. Automatic import can add a linked domain again.'}
                 </p>
                 <button

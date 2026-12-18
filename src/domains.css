@@ -665,3 +665,33 @@
     border: 0;
   }
 }
+
+.domain-app .registrars {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 20px;
+}
+.domain-app .registrars button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--paper);
+}
+.domain-app .registrars span {
+  font-variant-numeric: tabular-nums;
+}
+.domain-app .shade a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+@media (max-width: 540px) {
+  .domain-app .registrars {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .domain-app .registrars button {
+    white-space: normal;
+    height: auto;
+    padding: 9px 5px;
+    font-size: 12px;
+  }
+}

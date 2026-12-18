@@ -1,22 +1,10 @@
 # IP Address Manager roadmap
 
-**Current release [v2.21.1](https://github.com/xy-io/ip-manager/releases/tag/v2.21.1)** · Updated 17 December 2026
+**Current release [v2.21.2](https://github.com/xy-io/ip-manager/releases/tag/v2.21.2)** · Updated 18 December 2026
 
-In **Tools → Domains → Registrar settings**, choose individual matches or select **Link all**. Review the names and confirm to keep the same records and IDs. Unlink from a domain’s **Registration details** to return to manual RDAP. Automatic import never links manual entries.
+Open **Tools → Domains → Registrar settings** to connect Amazon Route 53 Domains, Namecheap or Porkbun alongside Cloudflare. Each connection has its own daily sync, import review and automatic import setting. Existing Cloudflare links stay in place. Manual tracking uses free public registry lookups without an account.
 
-The [Domain Tracker guide](./wiki/Domain-Tracker.md) covers token setup, automatic import and recovery.
-
-## Registrar candidates
-
-Cloudflare is the first supported registrar. Manual RDAP remains available to everyone. These candidates are under evaluation, with no release dates assigned.
-
-| Registrar | What to evaluate before implementation |
-| --- | --- |
-| [Amazon Route 53 Domains](https://docs.aws.amazon.com/Route53/latest/APIReference/API_domains_ListDomains.html) | Test listing registrations with a read-only IAM policy, pagination and expiry dates. |
-| [Namecheap](https://www.namecheap.com/support/api/methods/domains/get-list/) | Check API eligibility, client IP restrictions and safe credential handling for self-hosted users. |
-| [Porkbun](https://porkbun.com/api/json/v3/documentation) | Check account and domain access requirements, expiry coverage and least-privilege options. |
-
-For each provider, check credential scope, avoid any registration changes, confirm existing matches before linking and test unlinking, outages and iOS compatibility. Keep DNS hosting separate from registration.
+The [Domain Tracker guide](./wiki/Domain-Tracker.md) covers all four providers. This release supports one connection per registrar. Additional providers and multiple accounts at the same registrar remain open for feedback.
 
 ## Proposed releases
 
@@ -69,8 +57,9 @@ See the [changelog](./CHANGELOG.md) for full release notes.
 
 | Version | Feature |
 |---------|---------|
-| v2.21.1 | Confirmed linking and unlinking, registrar counts, guided setup and RDAP fallback |
-| v2.21.0 | Optional Cloudflare Registrar, selective or automatic import and independent manual RDAP tracking |
+| v2.21.2 | Route 53 Domains, Namecheap, Porkbun, independent sync controls and clearer public lookups |
+| v2.21.1 | Confirmed linking and unlinking, registrar counts, guided setup and public lookup fallback |
+| v2.21.0 | Optional Cloudflare Registrar, selective or automatic import and independent manual tracking |
 | v2.20.0 | Dashboard themes, attention panel, saved views, favourite addresses, recent edits, timed maintenance, discovery snapshots and source filters |
 | v2.19.0 | [All devices](./wiki/All-Devices.md), dashboard status filters, remembered layout and filters, bulk tag removal |
 | v2.18.1 | Safer saves across web and iOS |
@@ -104,7 +93,7 @@ See the [changelog](./CHANGELOG.md) for full release notes.
 | v2.0.0 | Bcrypt password hashing — no plaintext credentials on disk |
 | v1.33.0 | Home Assistant JSON API |
 | v1.32.0 | SSH username per entry |
-| v1.31.0 | Domain Tracker RDAP fixes and UI refresh |
+| v1.31.0 | Domain Tracker public registry lookups fixes and UI refresh |
 | v1.30.0 | Domain Tracker |
 | v1.29.0 | Unique generated passwords, default-creds lockout |
 | v1.28.0 | DNS resolver per network, custom icon picker |

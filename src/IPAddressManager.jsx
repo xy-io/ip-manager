@@ -3573,7 +3573,7 @@ function SettingsModal({ config, onSave, onClose, onClear, locations, onRenameLo
             {activeTab === 'registrar' && (
               <div className="space-y-3 text-sm text-slate-600">
                 <h3 className="font-semibold text-slate-800">Domain Registrars</h3>
-                <p>Connect Cloudflare Registrar for optional read-only sync. Manual RDAP lookups continue independently.</p>
+                <p>Optionally sync registrations from Cloudflare, Amazon Route 53 Domains, Namecheap or Porkbun. Manual entries keep using free public registry lookups.</p>
                 <button type="button" className="rounded-lg bg-teal-700 text-white px-4 py-2" onClick={onRegistrar}>Registrar settings</button>
               </div>
             )}

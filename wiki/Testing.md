@@ -6,7 +6,7 @@ Two complementary suites: **unit tests** catch broken logic, **smoke tests** cat
 
 ## Unit tests
 
-In **v2.21.1**, `npm test` covers registrar pagination, credential encryption, manual entry preservation, server logic, dashboard behaviour, maintenance expiry and release documentation. Node's built-in test runner is used, so there is no framework and no extra dependency.
+In **v2.21.2**, `npm test` covers registrar pagination, credential encryption, manual entry preservation, server logic, dashboard behaviour, maintenance expiry and release documentation. Node's built-in test runner is used, so there is no framework and no extra dependency.
 
 ```bash
 cd /opt/ip-manager
@@ -174,3 +174,5 @@ It is a fast way to catch broken plumbing, not a substitute for trying the app.
 Use an isolated database with simulated RDAP and Cloudflare responses. Add a manual domain, then connect an account containing that name. Verify that review, automatic import, disconnect and reconnect preserve the manual ID and source. Check that the token never appears in responses and that API keys cannot change settings. Test list, add, refresh and delete from the iOS client. Record the client build and any limits on live testing.
 
 For v2.21.1 and later, cancel a selection, confirm individual and bulk links, and verify that a stale selection changes nothing. Check IDs before and after unlinking with automatic import enabled. Simulate a Cloudflare outage, missing RDAP dates and successful recovery. Verify the setup links and all four counts in light and dark mode.
+
+For v2.21.2 and later, exercise all four registrars with synthetic credentials and overlapping lists. Verify independent sync and disconnect, pagination, incomplete responses, invalid credentials and preservation of existing Cloudflare links. Check the public lookup explanation and source filters. Run native list and refresh against all four sources. Record whether provider checks used fixtures or live accounts.

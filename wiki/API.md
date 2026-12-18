@@ -33,7 +33,7 @@ Grant the narrowest scope that works. Home Assistant only ever reads, so a read-
 ```json
 {
   "apiVersion": "1.2",
-  "serverVersion": "2.21.1",
+  "serverVersion": "2.21.2",
   "capabilities": {
     "inventory": true, "networks": true, "ping": true, "serviceHealth": true,
     "domains": true, "domainWrite": true, "arpScan": true, "arpPresence": true,
@@ -201,7 +201,7 @@ Available from **v2.18.0**; check `capabilities.maintenanceMode`.
 | Method | Path | Scope | Description |
 |---|---|---|---|
 | `DELETE` | `/api/domains/:id` | write | Stop tracking a domain |
-| `POST` | `/api/domains/:id/refresh` | write | Refresh via RDAP or the linked Cloudflare account |
+| `POST` | `/api/domains/:id/refresh` | write | Refresh through a public lookup or the linked registrar |
 
 ### Server and updates
 
@@ -310,6 +310,14 @@ The web session uses GET and PUT /api/ips?sync=1 with a revision, data and netwo
 A signed-in web session can request `GET /api/watch/devices?overview=1`. The response contains `enabled` (Pi-hole lookup), `leases`, `leaseError`, `arp`, `scannedAt` and an optional `warning`. This reads the latest discovery results without starting a scan. See [All devices](All-Devices).
 
 API keys always receive the standard Network Watch ledger response, including when the query parameter is present. API version 1.2 and the capability flags are unchanged.
+
+## v2.21.2 — Four registrars and clearer public lookups
+
+The public `apiVersion` stays at 1.2. New session-only GET and POST routes are `/api/registrar/route53`, `/api/registrar/namecheap` and `/api/registrar/porkbun`. The existing Cloudflare route and domain response format are unchanged.
+
+The four registrar endpoints share the Cloudflare actions below. Supply `account` and `token` with `action: "connect"` over HTTPS. For Cloudflare these are the account ID and token, for Route 53 the access key ID and secret, for Namecheap the username and API key plus `ip` (allowed public IPv4), and for Porkbun the API key and secret key. Each endpoint operates on its own account. All reject API keys issued by IP Manager.
+
+Treat `source` as an open string. Values include `cloudflare`, `route53`, `namecheap` and `porkbun`. A missing source means manual tracking. Use “Public lookup” for manual records. RDAP stands for Registration Data Access Protocol, the standard used to request public domain details. Dates, renewal and transfer lock fields may be absent. Refresh and delete continue to use the record ID. No registrar credentials are required by native clients.
 
 ## v2.21.1 — Link existing domains to Cloudflare
 

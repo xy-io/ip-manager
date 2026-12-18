@@ -1,6 +1,6 @@
 # iOS client handover
 
-Everything the server gained between **v2.3.0** (the last release shaped specifically for a native client) and **v2.21.1**, written for whoever is building the iOS app.
+Everything the server gained between **v2.3.0** (the last release shaped specifically for a native client) and **v2.21.2**, written for whoever is building the iOS app.
 
 The native app is developed separately and is not planned here. This page exists so that work does not have to reverse-engineer the server.
 
@@ -15,7 +15,7 @@ GET /api/capabilities
 ```json
 {
   "apiVersion": "1.2",
-  "serverVersion": "2.21.1",
+  "serverVersion": "2.21.2",
   "capabilities": {
     "inventory": true, "networks": true, "ping": true, "serviceHealth": true,
     "domains": true, "domainWrite": true, "arpScan": true, "arpPresence": true,
@@ -310,6 +310,12 @@ The web session uses GET and PUT /api/ips?sync=1 with a revision, data and netwo
 ## v2.19.0 — All devices and dashboard filters
 
 No native update is required for API 1.2. Continue calling `GET /api/watch/devices` for the ledger. The web dashboard combines inventory, ARP and DHCP through a browser-session query. API keys receive the original ledger shape even with `?overview=1`. The browser remembers its own filters. Device status still comes from ping and the maintenance flag. A DHCP lease alone does not establish reachability.
+
+## v2.21.2 — Four registrars and clearer public lookups
+
+The public `apiVersion` stays at 1.2. New session-only GET and POST routes are `/api/registrar/route53`, `/api/registrar/namecheap` and `/api/registrar/porkbun`. The existing Cloudflare route and domain response format are unchanged.
+
+Treat `source` as an open string. Values include `cloudflare`, `route53`, `namecheap` and `porkbun`. A missing source means manual tracking. Use “Public lookup” for manual records. RDAP stands for Registration Data Access Protocol, the standard used to request public domain details. Dates, renewal and transfer lock fields may be absent. Refresh and delete continue to use the record ID. No registrar credentials are required by native clients.
 
 ## v2.21.1 — Link existing domains to Cloudflare
 

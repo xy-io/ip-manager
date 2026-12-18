@@ -12,6 +12,7 @@ const http = require('http');
 const https = require('https');
 const { db, DB_PATH } = require('../lib/db');
 const cf = require('../lib/registrar');
+const providers = require('../lib/registrarProviders');
 const { getDomains, saveDomains } = require('../lib/domainStore');
 
 module.exports = function registerDomainRoutes(app, deps) {
@@ -172,204 +173,267 @@ module.exports = function registerDomainRoutes(app, deps) {
         lastChecked: new Date().toISOString(),
       };
     } catch (err) {
-      throw new Error(`RDAP lookup failed for ${domain}: ${err.message}`);
+      if (err.message.startsWith('No RDAP endpoint'))
+        throw new Error('No public lookup is available for this domain ending.');
+      if (err.message.includes('429'))
+        throw new Error('The public registry is limiting requests. Try again later.');
+      throw new Error(
+        'Could not retrieve public registration details. Check the domain and try again later.',
+      );
     }
   }
 
   const keyPath = DB_PATH + '.registrar-key';
-  const config = () => dbGet('registrar_cloudflare');
-  const ownerOf = (account) => crypto.createHash('sha256').update(account).digest('hex');
-  const owns = (row, cfg) => row.source === 'cloudflare' && !!cfg && row.accountRef === cfg.owner;
-  let syncing = false;
+  function createRegistrar(provider) {
+    const key = 'registrar_' + provider;
+    const name = providers.names[provider];
+    const config = () => dbGet(key);
+    const ownerOf = (account) => crypto.createHash('sha256').update(account).digest('hex');
+    const owns = (row, cfg) => row.source === provider && !!cfg && row.accountRef === cfg.owner;
+    let syncing = false;
 
-  function publicState() {
-    const cfg = config();
-    if (!cfg) return { connected: false, pending: [], syncing };
-    const rows = getDomains();
-    const names = new Set(rows.map((row) => cf.canonical(row.domain)));
-    const otherNames = new Set(
-      rows.filter((row) => !owns(row, cfg)).map((row) => cf.canonical(row.domain)),
-    );
-    const pending = cfg.items.filter((item) => !names.has(item.domain));
-    return {
-      connected: true,
-      suffix: cfg.account.slice(-4),
-      daily: cfg.daily,
-      auto: cfg.auto,
-      lastSync: cfg.lastSync,
-      error: cfg.error,
-      syncing,
-      enriching,
-      discovered: cfg.items.length,
-      matches: cf.matches(rows, cfg.items),
-      linked: rows.filter((row) => owns(row, cfg)).map((row) => row.id),
-      tracked: rows.filter((row) => owns(row, cfg)).length,
-      skipped: cfg.items.filter((item) => otherNames.has(item.domain)).map((i) => i.domain),
-      pending: pending.map((i) => i.domain),
-    };
-  }
+    function publicState() {
+      const cfg = config();
+      if (!cfg) return { connected: false, pending: [], syncing };
+      const rows = getDomains();
+      const names = new Set(rows.map((row) => cf.canonical(row.domain)));
+      const otherNames = new Set(
+        rows.filter((row) => !owns(row, cfg)).map((row) => cf.canonical(row.domain)),
+      );
+      const pending = cfg.items.filter((item) => !names.has(item.domain));
+      return {
+        connected: true,
+        suffix: cfg.suffix || cfg.account.slice(-4),
+        daily: cfg.daily,
+        auto: cfg.auto,
+        lastSync: cfg.lastSync,
+        error: cfg.error,
+        syncing,
+        enriching,
+        discovered: cfg.items.length,
+        matches: cf.matches(rows, cfg.items),
+        linked: rows.filter((row) => owns(row, cfg)).map((row) => row.id),
+        tracked: rows.filter((row) => owns(row, cfg)).length,
+        skipped: cfg.items.filter((item) => otherNames.has(item.domain)).map((i) => i.domain),
+        pending: pending.map((i) => i.domain),
+      };
+    }
 
-  const store = db.transaction((cfg, selected) => {
-    const rows = cf.merge(getDomains(), cfg.items, cfg.owner, selected, cfg.lastSync);
-    saveDomains(rows);
-    dbSet('registrar_cloudflare', cfg);
-  });
+    const store = db.transaction((cfg, selected) => {
+      const rows = cf.merge(getDomains(), cfg.items, cfg.owner, selected, cfg.lastSync, provider);
+      saveDomains(rows);
+      dbSet(key, cfg);
+    });
 
-  // RDAP can supply nameservers without granting access to the user's DNS zones.
-  // Reload before each write so a slow lookup cannot undo an edit or deletion.
-  async function nameservers(owner) {
-    for (const row of getDomains().filter((r) => r.accountRef === owner && r.source === 'cloudflare')) {
-      if (config()?.owner !== owner) break;
-      if (config()?.error || row.error || !row.expiry) {
-        await fallback(row, config());
+    // RDAP can supply nameservers without granting access to the user's DNS zones.
+    // Reload before each write so a slow lookup cannot undo an edit or deletion.
+    async function nameservers(owner) {
+      for (const row of getDomains().filter((r) => r.accountRef === owner && r.source === provider)) {
+        if (config()?.owner !== owner) break;
+        if (config()?.error || row.error || !row.expiry) {
+          await fallback(row, config());
+          await new Promise((resolve) => setTimeout(resolve, 500));
+          continue;
+        }
+        try {
+          const lookup = await rdapLookup(row.domain);
+          if (config()?.owner !== owner) break;
+          if (lookup.nameservers.length)
+            saveDomains(
+              getDomains().map((r) =>
+                r.id === row.id && owns(r, config()) ? { ...r, nameservers: lookup.nameservers } : r,
+              ),
+            );
+        } catch {
+          /* Registration data remains useful when RDAP is unavailable. */
+        }
         await new Promise((resolve) => setTimeout(resolve, 500));
-        continue;
+      }
+    }
+
+    async function fallback(entry, snapshot) {
+      let data;
+      try {
+        data = await rdapLookup(entry.domain);
+      } catch {
+        /* retain cached data */
+      }
+      const cfg = config();
+      if (!owns(entry, cfg) || cfg.lastSync !== snapshot.lastSync || cfg.error !== snapshot.error)
+        return false;
+      let updated = false;
+      saveDomains(
+        getDomains().map((row) => {
+          if (row.id !== entry.id || !owns(row, cfg) || row.lastChecked !== entry.lastChecked)
+            return row;
+          updated = !!data?.expiry;
+          const result = cf.fallbackData(row, data);
+          if (!cfg.error && !cfg.items.some((item) => item.domain === cf.canonical(row.domain))) {
+            result.error = 'Missing from the latest registrar list. ' + result.error;
+          }
+          return result;
+        }),
+      );
+      return updated;
+    }
+
+    let enriching = false;
+    let queuedOwner;
+    function enrich(owner) {
+      if (enriching) {
+        queuedOwner = owner;
+        return;
+      }
+      enriching = true;
+      nameservers(owner)
+        .catch(() => console.warn('[domains] Nameserver refresh unavailable'))
+        .finally(() => {
+          enriching = false;
+          if (queuedOwner) {
+            const next = queuedOwner;
+            queuedOwner = null;
+            enrich(next);
+          }
+        });
+    }
+
+    async function sync(credentials, refreshOnly = false) {
+      if (syncing) throw cf.failure('A registrar sync is in progress.');
+      const old = config();
+      if (credentials && old) throw cf.failure('Disconnect the existing account first.');
+      if (!credentials && !old) throw cf.failure('Reconnect the registrar to update linked domains.');
+      syncing = true;
+      try {
+        // Preserve v2.21.0 Cloudflare storage and identity. Never persist other API key IDs in plaintext.
+        const identity = credentials
+          ? provider === 'cloudflare'
+            ? credentials.account
+            : ownerOf(provider + ':' + credentials.account)
+          : old.account;
+        const stored = credentials ? null : cf.open(keyPath, identity, old.secret);
+        const { account, token } =
+          credentials ||
+          (provider === 'cloudflare' ? { account: identity, token: stored } : JSON.parse(stored));
+        const items = await providers.list(provider, account, token);
+        const cfg = {
+          ...(old || {
+            account: identity,
+            suffix: account.slice(-4),
+            secret: cf.seal(
+              keyPath,
+              identity,
+              provider === 'cloudflare' ? token : JSON.stringify({ account, token }),
+            ),
+            owner: ownerOf(identity),
+            daily: true,
+            auto: false,
+          }),
+          provider,
+          items,
+          lastSync: new Date().toISOString(),
+          error: null,
+        };
+        const selected = cfg.auto && !refreshOnly ? new Set(items.map((i) => i.domain)) : new Set();
+        store(cfg, selected);
+        enrich(cfg.owner);
+      } catch (err) {
+        const message =
+          err.publicMessage || name + ' unavailable. Check connectivity, permissions and credentials.';
+        if (old) {
+          dbSet(key, { ...old, error: message });
+          if (!refreshOnly) enrich(old.owner);
+        }
+        throw cf.failure(message);
+      } finally {
+        syncing = false;
+      }
+    }
+
+    function read(req, res) {
+      if (req.apiKey) return res.sendStatus(403);
+      res.json(publicState());
+    }
+    async function write(req, res) {
+      if (req.apiKey) return res.sendStatus(403);
+      if (!req.is('application/json')) return res.sendStatus(415);
+      if (syncing) return res.status(409).json({ error: 'Sync in progress. Please retry.' });
+      const cfg = config();
+      const { action, account, token, domains, daily, auto } = req.body || {};
+      try {
+        if (action === 'connect') {
+          if (typeof account !== 'string') throw cf.failure('Account ID required.');
+          if (typeof token !== 'string') throw cf.failure('Credentials required.');
+          await sync({
+            account: provider === 'cloudflare' ? account.toLowerCase() : account,
+            token: provider === 'namecheap' ? JSON.stringify({ apiKey: token, ip: req.body.ip }) : token,
+          });
+        } else if (action === 'unlink' && req.body.confirm === true) {
+          const rows = getDomains();
+          const entry = rows.find((r) => r.id === req.body.id && r.source === provider);
+          if (!entry || entry.accountRef !== req.body.accountRef)
+            throw cf.failure('This link changed. Reload the tracker.');
+          const manual = cf.unlink(entry);
+          saveDomains(rows.map((row) => (row.id === entry.id ? manual : row)));
+          await refreshManual(manual, true);
+        } else if (!cfg) throw cf.failure('Registrar is disconnected.');
+        else if (action === 'disconnect') dbSet(key, null);
+        else if (action === 'link' && req.body.confirm === true) {
+          saveDomains(cf.link(getDomains(), cfg, req.body.ids, req.body.lastSync));
+          enrich(cfg.owner);
+        } else if (action === 'sync') await sync();
+        else if (action === 'preferences' && typeof auto === 'boolean' && typeof daily === 'boolean') {
+          dbSet(key, { ...cfg, auto, daily });
+        } else if (action === 'import' && Array.isArray(domains)) {
+          if (
+            cfg.error ||
+            !domains.length ||
+            domains.some((name) => !cfg.items.some((i) => i.domain === name))
+          ) {
+            throw cf.failure('Refresh the registration list before importing.');
+          }
+          store(cfg, new Set(domains));
+          enrich(cfg.owner);
+        } else throw cf.failure('Invalid registrar action.');
+        res.json(publicState());
+      } catch (err) {
+        res.status(400).json({ error: err.publicMessage || 'Could not update registrar settings.' });
+      }
+    }
+    async function refresh(entry, res) {
+      if (!owns(entry, config())) {
+        res.status(409).json({ error: 'Reconnect the original registrar account.' });
+        return false;
       }
       try {
-        const lookup = await rdapLookup(row.domain);
-        if (config()?.owner !== owner) break;
-        if (lookup.nameservers.length)
-          saveDomains(
-            getDomains().map((r) =>
-              r.id === row.id && owns(r, config()) ? { ...r, nameservers: lookup.nameservers } : r,
-            ),
-          );
-      } catch {
-        /* Registration data remains useful when RDAP is unavailable. */
+        await sync(null, true);
+      } catch (err) {
+        const cfg = config();
+        if (!cfg?.error || !owns(entry, cfg) || !(await fallback(entry, cfg))) {
+          res.status(502).json({ error: err.publicMessage || 'Sync failed.' });
+          return false;
+        }
       }
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      return true;
     }
+    function daily() {
+      if (config()?.daily && !syncing)
+        return sync().catch(() =>
+          console.warn('[domains] ' + name + ' sync failed. Checking public registry.'),
+        );
+    }
+    return { read, write, refresh, daily };
   }
-
-  async function fallback(entry, snapshot) {
-    let data;
-    try {
-      data = await rdapLookup(entry.domain);
-    } catch {
-      /* retain cached data */
-    }
-    const cfg = config();
-    if (!owns(entry, cfg) || cfg.lastSync !== snapshot.lastSync || cfg.error !== snapshot.error)
-      return false;
-    let updated = false;
-    saveDomains(
-      getDomains().map((row) => {
-        if (row.id !== entry.id || !owns(row, cfg) || row.lastChecked !== entry.lastChecked) return row;
-        updated = !!data?.expiry;
-        const result = cf.fallbackData(row, data);
-        if (!cfg.error && !cfg.items.some((item) => item.domain === cf.canonical(row.domain))) {
-          result.error = 'Missing from the latest Cloudflare list. ' + result.error;
-        }
-        return result;
-      }),
-    );
-    return updated;
-  }
-
-  let enriching = false;
-  let queuedOwner;
-  function enrich(owner) {
-    if (enriching) {
-      queuedOwner = owner;
-      return;
-    }
-    enriching = true;
-    nameservers(owner)
-      .catch(() => console.warn('[domains] Nameserver refresh unavailable'))
-      .finally(() => {
-        enriching = false;
-        if (queuedOwner) {
-          const next = queuedOwner;
-          queuedOwner = null;
-          enrich(next);
-        }
-      });
-  }
-
-  async function sync(credentials, refreshOnly = false) {
-    if (syncing) throw cf.failure('A registrar sync is in progress.');
-    const old = config();
-    if (credentials && old) throw cf.failure('Disconnect the existing account first.');
-    if (!credentials && !old) throw cf.failure('Reconnect Cloudflare to update linked domains.');
-    syncing = true;
-    try {
-      const account = credentials ? credentials.account : old.account;
-      const token = credentials ? credentials.token : cf.open(keyPath, account, old.secret);
-      const items = await cf.registrations(account, token);
-      const cfg = {
-        ...(old || {
-          account,
-          secret: cf.seal(keyPath, account, token),
-          owner: ownerOf(account),
-          daily: true,
-          auto: false,
-        }),
-        items,
-        lastSync: new Date().toISOString(),
-        error: null,
-      };
-      const selected = cfg.auto && !refreshOnly ? new Set(items.map((i) => i.domain)) : new Set();
-      store(cfg, selected);
-      enrich(cfg.owner);
-    } catch (err) {
-      const message =
-        err.publicMessage || 'Registrar unavailable. Check connectivity and reconnect if needed.';
-      if (old) {
-        dbSet('registrar_cloudflare', { ...old, error: message });
-        if (!refreshOnly) enrich(old.owner);
-      }
-      throw cf.failure(message);
-    } finally {
-      syncing = false;
-    }
-  }
-
-  app.get('/api/registrar/cloudflare', requireAuth, (req, res) => {
-    if (req.apiKey) return res.sendStatus(403);
-    res.json(publicState());
-  });
-  app.post('/api/registrar/cloudflare', requireAuth, async (req, res) => {
-    if (req.apiKey) return res.sendStatus(403);
-    if (!req.is('application/json')) return res.sendStatus(415);
-    if (syncing) return res.status(409).json({ error: 'Sync in progress. Please retry.' });
-    const cfg = config();
-    const { action, account, token, domains, daily, auto } = req.body || {};
-    try {
-      if (action === 'connect') {
-        if (typeof account !== 'string') throw cf.failure('Account ID required.');
-        await sync({ account: account.toLowerCase(), token });
-      } else if (action === 'unlink' && req.body.confirm === true) {
-        const rows = getDomains();
-        const entry = rows.find((r) => r.id === req.body.id && r.source === 'cloudflare');
-        if (!entry || entry.accountRef !== req.body.accountRef)
-          throw cf.failure('This link changed. Reload the tracker.');
-        const manual = cf.unlink(entry);
-        saveDomains(rows.map((row) => (row.id === entry.id ? manual : row)));
-        await refreshManual(manual, true);
-      } else if (!cfg) throw cf.failure('Cloudflare is disconnected.');
-      else if (action === 'disconnect') dbSet('registrar_cloudflare', null);
-      else if (action === 'link' && req.body.confirm === true) {
-        saveDomains(cf.link(getDomains(), cfg, req.body.ids, req.body.lastSync));
-        enrich(cfg.owner);
-      } else if (action === 'sync') await sync();
-      else if (action === 'preferences' && typeof auto === 'boolean' && typeof daily === 'boolean') {
-        dbSet('registrar_cloudflare', { ...cfg, auto, daily });
-      } else if (action === 'import' && Array.isArray(domains)) {
-        if (
-          cfg.error ||
-          !domains.length ||
-          domains.some((name) => !cfg.items.some((i) => i.domain === name))
-        ) {
-          throw cf.failure('Refresh the registration list before importing.');
-        }
-        store(cfg, new Set(domains));
-        enrich(cfg.owner);
-      } else throw cf.failure('Invalid registrar action.');
-      res.json(publicState());
-    } catch (err) {
-      res.status(400).json({ error: err.publicMessage || 'Could not update registrar settings.' });
-    }
-  });
+  const registrars = Object.fromEntries(
+    Object.keys(providers.names).map((key) => [key, createRegistrar(key)]),
+  );
+  app.get('/api/registrar/cloudflare', requireAuth, registrars.cloudflare.read);
+  app.post('/api/registrar/cloudflare', requireAuth, registrars.cloudflare.write);
+  app.get('/api/registrar/route53', requireAuth, registrars.route53.read);
+  app.post('/api/registrar/route53', requireAuth, registrars.route53.write);
+  app.get('/api/registrar/namecheap', requireAuth, registrars.namecheap.read);
+  app.post('/api/registrar/namecheap', requireAuth, registrars.namecheap.write);
+  app.get('/api/registrar/porkbun', requireAuth, registrars.porkbun.read);
+  app.post('/api/registrar/porkbun', requireAuth, registrars.porkbun.write);
 
   // Domain storage helpers
   // API endpoints for domains
@@ -441,16 +505,8 @@ module.exports = function registerDomainRoutes(app, deps) {
     }
 
     const entry = domains[index];
-    if (entry.source === 'cloudflare') {
-      if (!owns(entry, config()))
-        return res.status(409).json({ error: 'Reconnect the original Cloudflare account.' });
-      try {
-        await sync(null, true);
-      } catch (err) {
-        const cfg = config();
-        if (!cfg?.error || !owns(entry, cfg) || !(await fallback(entry, cfg)))
-          return res.status(502).json({ error: err.publicMessage || 'Sync failed.' });
-      }
+    if (Object.hasOwn(registrars, entry.source)) {
+      if (!(await registrars[entry.source].refresh(entry, res))) return;
     } else await refreshManual(entry);
     const current = getDomains().find((d) => d.id === id);
     if (!current) return res.status(404).json({ error: 'Domain removed' });
@@ -463,14 +519,16 @@ module.exports = function registerDomainRoutes(app, deps) {
       change = { ...(await rdapLookup(entry.domain)), error: null };
       if (keepDates && !change.expiry && entry.expiry) {
         change.expiry = entry.expiry;
-        change.error = 'RDAP returned no expiry. Last known expiry retained.';
+        change.error = 'The public registry returned no expiry date. Last known expiry retained.';
       }
     } catch (err) {
       change = { lastChecked: new Date().toISOString(), error: err.message };
     }
     saveDomains(
       getDomains().map((row) =>
-        row.id === entry.id && row.source !== 'cloudflare' && row.lastChecked === entry.lastChecked
+        row.id === entry.id &&
+        !Object.hasOwn(registrars, row.source) &&
+        row.lastChecked === entry.lastChecked
           ? { ...row, ...change }
           : row,
       ),
@@ -478,14 +536,9 @@ module.exports = function registerDomainRoutes(app, deps) {
   }
 
   async function refreshDomainsCache() {
-    const registrarRefresh =
-      config()?.daily && !syncing
-        ? sync().catch(() =>
-            console.warn('[domains] Registrar sync failed. Retaining last known details.'),
-          )
-        : null;
+    const registrarRefresh = Promise.all(Object.values(registrars).map((r) => r.daily()));
     for (const entry of getDomains()) {
-      if (entry.source === 'cloudflare') continue;
+      if (Object.hasOwn(registrars, entry.source)) continue;
       await refreshManual(entry);
       await new Promise((resolve) => setTimeout(resolve, 500));
     }

@@ -85,14 +85,14 @@ async function registrations(account, token, request = fetch) {
 }
 
 // Only records explicitly imported from this account are eligible for updates.
-function merge(rows, items, owner, selected, checkedAt) {
+function merge(rows, items, owner, selected, checkedAt, provider = 'cloudflare') {
   const byName = new Map(items.map((item) => [canonical(item.domain), item]));
   const existing = new Set(rows.map((row) => canonical(row.domain)));
   const data = rows.map((row) => {
-    if (row.source !== 'cloudflare' || row.accountRef !== owner) return row;
+    if (row.source !== provider || row.accountRef !== owner) return row;
     const item = byName.get(canonical(row.domain));
     if (!item)
-      return { ...row, error: 'Missing from the latest Cloudflare list. Last known details retained.' };
+      return { ...row, error: 'Missing from the latest registrar list. Last known details retained.' };
     return {
       ...row,
       ...item,
@@ -100,7 +100,7 @@ function merge(rows, items, owner, selected, checkedAt) {
       expiry: item.expiry ?? row.expiry,
       registered: item.registered ?? row.registered,
       fallback: false,
-      error: item.expiry === null ? 'Cloudflare returned no expiry.' : null,
+      error: item.expiry === null ? 'The registrar returned no expiry.' : null,
       lastChecked: checkedAt,
     };
   });
@@ -109,7 +109,7 @@ function merge(rows, items, owner, selected, checkedAt) {
     data.push({
       ...item,
       id: crypto.randomUUID(),
-      source: 'cloudflare',
+      source: provider,
       accountRef: owner,
       nameservers: [],
       error: null,
@@ -141,6 +141,7 @@ function matches(rows, items) {
 }
 
 function link(rows, cfg, ids, snapshot) {
+  const provider = cfg.provider || 'cloudflare';
   const allowed = new Set(matches(rows, cfg.items).map((r) => r.id));
   if (
     !snapshot ||
@@ -164,9 +165,9 @@ function link(rows, cfg, ids, snapshot) {
       id: row.id,
       expiry: item.expiry ?? row.expiry,
       registered: item.registered ?? row.registered,
-      source: 'cloudflare',
+      source: provider,
       accountRef: cfg.owner,
-      error: item.expiry === null ? 'Cloudflare returned no expiry.' : null,
+      error: item.expiry === null ? 'The registrar returned no expiry.' : null,
       lastChecked: cfg.lastSync,
     };
   });
@@ -183,7 +184,7 @@ function fallbackData(row, data) {
     return {
       ...row,
       fallback: false,
-      error: 'Cloudflare and RDAP unavailable. Last known details retained.',
+      error: 'The registrar and public registry are unavailable. Last known details retained.',
     };
   return {
     ...row,
@@ -193,8 +194,8 @@ function fallbackData(row, data) {
     lastChecked: data.lastChecked,
     fallback: true,
     error: data.expiry
-      ? 'Using RDAP expiry. Cloudflare renewal and lock details may be stale.'
-      : 'RDAP returned no expiry. Last known expiry and Cloudflare details retained.',
+      ? 'Using the public registry’s expiry date. Registrar renewal and lock details may be stale.'
+      : 'The public registry returned no expiry date. Last known expiry and registrar details retained.',
   };
 }
 

@@ -48,9 +48,17 @@ You can paste your full network address (e.g. `192.168.0.0` or `172.16.0.0`) and
 
 ## Latest releases
 
+### v2.21.2 — Four registrars and clearer public lookups
+
+Open **Tools → Domains → Registrar settings** to connect Amazon Route 53 Domains, Namecheap or Porkbun alongside Cloudflare. Each connection has its own daily sync, import review and automatic import setting. Existing Cloudflare links stay in place. Manual tracking uses free public registry lookups without an account.
+
+[Setup guide](./wiki/Domain-Tracker.md) · [Light preview](./marketing/screenshots/registrars-2.21.2.png) · [Dark preview](./marketing/screenshots/registrars-dark-2.21.2.png)
+
+---
+
 ### v2.21.1 — Link existing domains to Cloudflare
 
-In **Tools → Domains → Registrar settings**, choose individual matches or select **Link all**. Review the names and confirm to keep the same records and IDs. Unlink from a domain’s **Registration details** to return to manual RDAP. Automatic import never links manual entries.
+In **Tools → Domains → Registrar settings**, choose individual matches or select **Link all**. Review the names and confirm to keep the same records and IDs. Unlink from a domain’s **Registration details** to return to manual public lookups. Automatic import never links manual entries.
 
 [Setup guide](./wiki/Domain-Tracker.md) · [Registrar settings in light mode](./marketing/screenshots/registrar-2.21.1.png) · [Dark mode](./marketing/screenshots/registrar-dark-2.21.1.png)
 
@@ -58,15 +66,9 @@ In **Tools → Domains → Registrar settings**, choose individual matches or se
 
 ### v2.21.0 — Optional Cloudflare Registrar
 
-Open **Tools → Domains → Registrar settings** to connect Cloudflare with a read-only token. Review new domains before importing them, or turn on automatic import. Matching manual entries stay on RDAP. Disconnecting keeps your tracked domains.
+Open **Tools → Domains → Registrar settings** to connect Cloudflare with a read-only token. Review new domains before importing them, or turn on automatic import. Matching manual entries continue using public lookups. Disconnecting keeps your tracked domains.
 
 [Setup guide](./wiki/Domain-Tracker.md) · [Light mode](./marketing/screenshots/domains-v2.21.png) · [Dark mode](./marketing/screenshots/domains-dark-v2.21.png)
-
----
-
-### v2.20.0 — Dashboard and discovery
-
-Pin favourite addresses, save filtered views and review inventory edits from the past 24 hours. **Needs attention** flags unreachable devices, possible address conflicts and mismatches between Proxmox and ping. Choose light, dark or system appearance. Schedule maintenance to end automatically or leave it open until you clear it.
 
 ---
 
