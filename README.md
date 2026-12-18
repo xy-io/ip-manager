@@ -48,11 +48,19 @@ You can paste your full network address (e.g. `192.168.0.0` or `172.16.0.0`) and
 
 ## Latest releases
 
+### v2.21.4 — Verify your installation after updates
+
+The updater checks the running Node executable, API response, server checkout and update shortcut. It reports the installed size and the space used by the private runtime. A failed runtime check triggers rollback.
+
+After upgrading, run `bash /opt/ip-manager/scripts/update.sh --check` as root. This checks the installation without rebuilding or restarting it. If the shortcut is outdated, use `bash /opt/ip-manager/scripts/update.sh --repair-wrapper` to save the previous file and replace it.
+
+---
+
 ### v2.21.3 — Smaller server installations
 
 New installations fetch only the application and its build files. The full wiki and marketing website now live outside the app repository. The changelog and recent What’s New summaries remain available locally.
 
-**Upgrading from v2.21.2 or earlier?** Run `ip-manager-update` once to install this release. After it succeeds, run the same command again to apply the new checkout rules and Node 22 runtime. Keep a current backup and check each result before continuing.
+Older launchers can leave a migration incomplete. See the [upgrade and recovery guide](https://github.com/xy-io/ip-manager/wiki/Updating) before updating.
 
 [Update guide](https://github.com/xy-io/ip-manager/wiki/Updating)
 
@@ -63,14 +71,6 @@ New installations fetch only the application and its build files. The full wiki 
 Open **Tools → Domains → Registrar settings** to connect Amazon Route 53 Domains, Namecheap or Porkbun alongside Cloudflare. Each connection has its own daily sync, import review and automatic import setting. Existing Cloudflare links stay in place. Manual tracking uses free public registry lookups without an account.
 
 [Setup guide](https://github.com/xy-io/ip-manager/wiki/Domain-Tracker) · [Light preview](https://ip-manager.app/screenshots/registrars-2.21.2.png) · [Dark preview](https://ip-manager.app/screenshots/registrars-dark-2.21.2.png)
-
----
-
-### v2.21.1 — Link existing domains to Cloudflare
-
-In **Tools → Domains → Registrar settings**, choose individual matches or select **Link all**. Review the names and confirm to keep the same records and IDs. Unlink from a domain’s **Registration details** to return to manual public lookups. Automatic import never links manual entries.
-
-[Setup guide](https://github.com/xy-io/ip-manager/wiki/Domain-Tracker) · [Registrar settings in light mode](https://ip-manager.app/screenshots/registrar-2.21.1.png) · [Dark mode](https://ip-manager.app/screenshots/registrar-dark-2.21.1.png)
 
 ---
 
@@ -201,7 +201,7 @@ When new code is pushed to GitHub, your stored IP data is untouched by updates.
 ip-manager-update
 ```
 
-**Upgrading from v2.21.2 or earlier?** Run `ip-manager-update` once to install this release. After it succeeds, run the same command again to apply the new checkout rules and Node 22 runtime. Keep a current backup and check each result before continuing.
+After upgrading, run `bash /opt/ip-manager/scripts/update.sh --check` as root. This checks the installation without rebuilding or restarting it. If the shortcut is outdated, use `bash /opt/ip-manager/scripts/update.sh --repair-wrapper` to save the previous file and replace it.
 
 The updater checks for local edits, saves a rollback copy, fast-forwards the app, rebuilds dependencies and verifies the API after restart. Standard Node 20 installations get an app-specific Node 22 runtime without changing the system Node executable. See the [update guide](https://github.com/xy-io/ip-manager/wiki/Updating).
 

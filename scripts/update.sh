@@ -49,26 +49,123 @@ if [ "$EUID" -ne 0 ]; then
   echo -e "${R}[ERROR]${N} Run as root: sudo bash $0"; exit 1
 fi
 
+WRAPPER=/usr/local/bin/ip-manager-update
+NODE_DIR="$APP_DIR/.runtime-node22"
+NODE_OVERRIDE="/etc/systemd/system/${SERVICE}.service.d/22-ip-manager-runtime.conf"
+
+# Keep the installer as the single source of the launcher. Never run the old
+# launcher to identify it, since legacy copies can perform a full update.
+wrapper_source() {
+  awk '/^cat > .*ip-manager-update <<.*WRAPPER/ {inside=1;next} /^WRAPPER$/ {exit} inside {print}' "$APP_DIR/install.sh"
+}
+wrapper_current() {
+  [ -f "$WRAPPER" ] && [ ! -L "$WRAPPER" ] && [ -x "$WRAPPER" ] &&
+    grep -q 'scripts/update.sh' "$WRAPPER" && wrapper_source | cmp -s - "$WRAPPER"
+}
+repair_wrapper() {
+  wrapper_current && return 0
+  local stage saved
+  if [ -L "$WRAPPER" ] || { [ -e "$WRAPPER" ] && [ ! -f "$WRAPPER" ]; }; then
+    fail_out "Custom wrapper path. Review $WRAPPER before repair."
+    return 1
+  fi
+  stage=$(mktemp "$WRAPPER.tmp.XXXXXXXX") || return 1
+  if ! wrapper_source > "$stage" || ! grep -q 'scripts/update.sh' "$stage" ||
+     ! grep -qx 'exit $EXIT_CODE' "$stage" || ! bash -n "$stage" || ! chmod 755 "$stage"; then
+    rm -f "$stage"
+    return 1
+  fi
+  if [ -f "$WRAPPER" ]; then
+    saved=$(mktemp "$WRAPPER.previous.XXXXXXXX") || { rm -f "$stage"; return 1; }
+    cat "$WRAPPER" > "$saved" || { rm -f "$stage"; return 1; }
+    log "Saved previous shortcut at $saved"
+  fi
+  mv -f "$stage" "$WRAPPER" || { rm -f "$stage"; return 1; }
+  wrapper_current
+}
+
+# Verify the actual systemd process, independent of the interactive shell PATH.
+check_runtime() {
+  local pid expected=/usr/bin/node exe
+  pid=$(systemctl show "$SERVICE" -p MainPID --value) || return 1
+  [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
+  exe="/proc/$pid/exe"
+  if [ -f "$NODE_OVERRIDE" ]; then expected="$NODE_DIR/node_modules/.bin/node"; fi
+  [ "$exe" -ef "$expected" ] || return 1
+  RUNNING_NODE=$("$expected" -v) || return 1
+  [[ "$RUNNING_NODE" =~ ^v([0-9]+)\. ]] && [ "${BASH_REMATCH[1]}" -ge 22 ]
+}
+
+check_checkout() {
+  local f
+  [ "$(git config --bool core.sparseCheckout)" = true ] &&
+    cmp -s "$(git rev-parse --git-path info/sparse-checkout)" scripts/deployment.paths || return 1
+  for f in scripts/update.sh server/index.js dist/index.html package.json; do
+    [ -s "$f" ] || return 1
+  done
+  for f in .github server/test server/api-manifest.json README.md ROADMAP.md IP_Manager_Roadmap.docx preview.png; do
+    if [ -e "$f" ] || [ -L "$f" ]; then log "Review retained path $f"; return 1; fi
+  done
+  # User-created files under the former publishing paths must survive.
+  for f in marketing wiki design site; do
+    if [ -e "$f" ]; then log "Local $f path retained. Review its contents before moving anything."; fi
+  done
+  [ -z "$(git ls-files -- wiki marketing design site)" ]
+}
+
+api_ready() {
+  systemctl is-active --quiet "$SERVICE" &&
+    curl -fsS --max-time 2 http://127.0.0.1:3001/api/auth/status 2>/dev/null | grep -q '"authenticated"'
+}
+
+report_health() {
+  local failed=0 size runtime=none
+  if api_ready; then log "API responding"; else fail_out "Check systemctl status $SERVICE"; failed=1; fi
+  if check_runtime; then log "Running Node $RUNNING_NODE"; else fail_out "Running service does not match the expected Node 22+ executable. Check systemctl show $SERVICE -p ExecStart -p DropInPaths"; failed=1; fi
+  if check_checkout; then log "Application checkout verified"; else fail_out "Checkout incomplete. Review git status and sparse checkout settings. Preserve local edits."; failed=1; fi
+  if wrapper_current; then log "Update shortcut verified"; else fail_out "Legacy or missing shortcut. Run bash $APP_DIR/scripts/update.sh --repair-wrapper"; failed=1; fi
+  size=$(du -sh "$APP_DIR" 2>/dev/null | awk '{print $1}')
+  if [ -d "$NODE_DIR" ]; then runtime=$(du -sh "$NODE_DIR" 2>/dev/null | awk '{print $1}'); fi
+  log "Installation ${size:-unknown} including private runtime ${runtime:-unknown}"
+  SUMMARY="API responding. Node $RUNNING_NODE. Checkout and shortcut verified. Installation ${size:-unknown} including private runtime ${runtime:-unknown}."
+  return "$failed"
+}
+
+case "$*" in
+  --check) cd "$APP_DIR" && report_health; exit $? ;;
+  --repair-wrapper|--api-mode|"") ;;
+  *) fail_out "Expected --check, --repair-wrapper, --api-mode or no arguments"; exit 2 ;;
+esac
+
 exec 9>/run/lock/ip-manager-update.lock
 flock -n 9 || { fail_out "An update is already running"; exit 1; }
 cd "$APP_DIR" || exit 1
+if [ "$1" = --repair-wrapper ]; then
+  repair_wrapper || { fail_out "Shortcut repair failed. Check $WRAPPER and install.sh"; exit 1; }
+  succeed "Update shortcut verified"
+  exit 0
+fi
+# After systemd restarts the API, its original event pipe can disappear.
+# Persist the result even when there is no longer a process reading stdout.
+early_failure() {
+  fail_out "$1"
+  write_result "failed" "$1" ""
+  exit 1
+}
 ROLLBACK_HASH=$(git rev-parse HEAD) || exit 1
 # Do not discard staged, unstaged or hidden edits, even in excluded paths.
 if ! git diff --quiet || ! git diff --cached --quiet || git ls-files --error-unmatch server/credentials.env >/dev/null 2>&1; then
-  fail_out "Local changes detected. Preserve them before updating."
-  exit 1
+  early_failure "Local changes detected. Preserve them before updating."
 fi
 # Leave custom sparse checkouts alone. The installation owns only its own patterns.
 SPARSE=$(git rev-parse --git-path info/sparse-checkout)
 if [ "$(git config --bool core.sparseCheckout)" = true ] && ! cmp -s "$SPARSE" scripts/deployment.paths; then
-  fail_out "Custom sparse checkout detected. No files changed."
-  exit 1
+  early_failure "Custom sparse checkout detected. No files changed."
 fi
 # Git can remove ignored files in directories it stops tracking. Refuse to
 # sparsify if those directories contain anything outside the tracked release.
 if [ -n "$(git ls-files --others -- .github server/test | head -1)" ]; then
-  fail_out "Local files under .github or server/test. Move them to safety before updating."
-  exit 1
+  early_failure "Local files under .github or server/test. Move them to safety before updating."
 fi
 CREDS_FILE="$APP_DIR/server/credentials.env"
 CREDS_BACKUP=""
@@ -115,8 +212,6 @@ fi
 
 BACKUP=$(mktemp -d "$APP_DIR/.rollback.XXXXXXXX") || exit 1
 ERROR_LOG=""
-NODE_DIR="$APP_DIR/.runtime-node22"
-NODE_OVERRIDE="/etc/systemd/system/${SERVICE}.service.d/22-ip-manager-runtime.conf"
 ADDED_OVERRIDE=false
 PRIVATE_NODE=false
 artifacts=(dist node_modules package-lock.json server/node_modules server/package-lock.json)
@@ -131,10 +226,10 @@ for artifact in "${artifacts[@]}"; do
 done
 
 restart_and_check() {
+  if [ "$API_MODE" = true ]; then exec >>"$BACKUP/restart.log" 2>&1; fi
   systemctl restart "$SERVICE" || return 1
   for attempt in {1..20}; do
-    if systemctl is-active --quiet "$SERVICE" &&
-       curl -fsS --max-time 2 http://127.0.0.1:3001/api/auth/status 2>/dev/null | grep -q '"authenticated"'; then
+    if api_ready; then
       return 0
     fi
     sleep 1
@@ -165,6 +260,7 @@ rollback() {
     log "Previous version restored and responding"
     rm -rf "$BACKUP"
   else
+    write_result "failed" "$reason. Recovery failed. Check $BACKUP" "$ERROR_LOG"
     write_result "failed" "$reason. Recovery failed. Check $BACKUP" "$ERROR_LOG"
     fail_out "Recovery failed. Previous artifacts retained at $BACKUP"
   fi
@@ -275,7 +371,8 @@ succeed "Server packages ready"
 step "Restarting service"
 [ "$API_MODE" = true ] && echo "RESTARTING:Service restarting — reconnecting shortly…" \
                        || echo -e "${B}Restarting ${SERVICE}…${N}"
-restart_and_check || rollback "Updated service did not start"
+restart_and_check || rollback "Updated service did not respond. Check journalctl -u $SERVICE"
+check_runtime || rollback "Running Node differs from the expected Node 22+ executable. Check systemctl show $SERVICE -p ExecStart -p DropInPaths"
 # Only trim a verified release. Never delete directories by name.
 if ! git sparse-checkout set --no-cone --stdin < scripts/deployment.paths; then
   fail_out "Application is running but checkout cleanup failed. Check local files."
@@ -283,21 +380,14 @@ if ! git sparse-checkout set --no-cone --stdin < scripts/deployment.paths; then
   rm -rf "$BACKUP"
   exit 1
 fi
-# ── Refresh system wrapper (/usr/local/bin/ip-manager-update) ─────────────────
-# Re-write the wrapper from install.sh so it stays current on every update.
-# This is what protects credentials.env for all future updates — including on
-# installs that predate this mechanism and have only the old thin wrapper.
-WRAPPER_SRC=$(awk '/^cat > .*ip-manager-update <<.*WRAPPER/ {inside=1;next} /^WRAPPER$/ {exit} inside {print}' "$APP_DIR/install.sh")
-if [ -n "$WRAPPER_SRC" ]; then
-  printf '%s\n' "$WRAPPER_SRC" > /usr/local/bin/ip-manager-update
-  chmod +x /usr/local/bin/ip-manager-update
-  [ "$API_MODE" = true ] && echo "LOG:System wrapper updated." \
-                         || log "System wrapper updated"
+if ! repair_wrapper; then
+  rm -rf "$BACKUP"
+  early_failure "Application updated. Shortcut repair failed. Review $WRAPPER and run bash $APP_DIR/scripts/update.sh --repair-wrapper"
 fi
-
-write_result "success" "Update complete" ""
 rm -rf "$BACKUP"
-succeed "Service restarted"
-
-[ "$API_MODE" = false ] && echo -e "\n${G}Update complete!${N}\n"
+if ! report_health; then
+  early_failure "Post-update verification failed. Run bash $APP_DIR/scripts/update.sh --check for details."
+fi
+write_result "success" "$SUMMARY" ""
+succeed "Update complete"
 exit 0

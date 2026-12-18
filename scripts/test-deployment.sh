@@ -6,6 +6,32 @@ root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
 export GIT_AUTHOR_NAME=Tester GIT_AUTHOR_EMAIL=test@example.invalid
 export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+# On Linux exercise the real /proc executable comparison, including a
+# mismatched process. Only the systemd PID query is substituted.
+if [ -d /proc/self ] && [ "$(uname -s)" = Linux ]; then
+  (
+    NODE_DIR="$root/test-node"
+    NODE_OVERRIDE="$root/test-override"
+    SERVICE=fixture
+    mkdir -p "$NODE_DIR/node_modules/.bin"
+    touch "$NODE_OVERRIDE"
+    ln -s "$(command -v node)" "$NODE_DIR/node_modules/.bin/node"
+    sed -n '/^check_runtime() {/,/^}/p' scripts/update.sh > "$root/runtime"
+    . "$root/runtime"
+    node -e 'setTimeout(() => {}, 30000)' &
+    child=$!
+    trap 'kill "$child" 2>/dev/null || true' EXIT
+    systemctl() { echo "$child"; }
+    for attempt in {1..50}; do
+      if check_runtime; then break; fi
+      sleep 0.1
+    done
+    check_runtime
+    systemctl() { echo "$$"; }
+    if check_runtime; then echo "Accepted shell as Node"; exit 1; fi
+    echo "PASS Linux process verification"
+  )
+fi
 repo=$root/upstream
 mkdir "$repo"
 git checkout-index -a --prefix="$repo/"
@@ -45,6 +71,7 @@ base=pathlib.Path(sys.argv[1])
 s=pathlib.Path('scripts/update.sh').read_text()
 for value in ['/opt/ip-manager','/etc/','/run/lock/','/usr/local/bin/','/usr/bin/node']:
     s=s.replace(value,str(base)+('/installed' if value=='/opt/ip-manager' else value))
+s=s.replace('exe="/proc/$pid/exe"', 'exe="$TEST_ROOT/bin/node"')
 s=s.replace('ExecStart='+str(base)+'/usr/bin/node','ExecStart=/usr/bin/node')
 s=s.replace('if [ "$EUID" -ne 0 ]','if false').replace('export PATH="/usr/bin:$PATH"','true')
 assert '/opt/ip-manager' not in s and str(base)+'/installed' in s
@@ -67,6 +94,7 @@ fi
 MOCK
 cat > "$root/bin/systemctl" <<'MOCK'
 #!/bin/bash
+if [ "$1" = show ]; then echo 123; exit 0; fi
 if [ "$1" = restart ] && [ -f "$TEST_ROOT/fail-restart" ]; then
   rm "$TEST_ROOT/fail-restart"
   exit 1
@@ -76,7 +104,13 @@ cat > "$root/bin/curl" <<'MOCK'
 #!/bin/bash
 echo '{"authenticated":false}'
 MOCK
-for tool in flock rclone chown node; do printf '#!/bin/bash\nexit 0\n' > "$root/bin/$tool"; done
+cat > "$root/bin/node" <<'MOCK'
+#!/bin/bash
+if [ "$1" = -v ]; then
+  if [ "${FAIL:-}" = runtime ]; then echo v20.20.0; else echo v22.24.0; fi
+fi
+MOCK
+for tool in flock rclone chown; do printf '#!/bin/bash\nexit 0\n' > "$root/bin/$tool"; done
 chmod +x "$root"/bin/*
 export TEST_ROOT="$root" PATH="$root/bin:$PATH"
 mkdir -p "$APP_DIR/dist" "$APP_DIR/server/node_modules"
@@ -106,10 +140,27 @@ grep -qx custom "$APP_DIR/server/test/local-file"
 mv "$APP_DIR/server/test/local-file" "$root/saved"
 verify_data
 echo "PASS local changes protected"
-for failure in build restart; do
+wrapper="$root/usr/local/bin/ip-manager-update"
+printf '#!/bin/bash\nexit 42\n' > "$wrapper"
+chmod +x "$wrapper"
+if bash "$root/update" --check > "$root/log" 2>&1; then err "False success on legacy install"; fi
+grep -q 'Legacy or missing shortcut' "$root/log"
+grep -q 'exit 42' "$wrapper"
+bash "$root/update" --repair-wrapper
+grep -q 'scripts/update.sh' "$wrapper"
+grep -q 'exit 42' "$wrapper".previous.*
+bash "$root/update" --repair-wrapper
+test "$(find "$root/usr/local/bin" -name '*.previous.*' | wc -l)" -eq 1
+mv "$wrapper" "$root/saved-wrapper"
+ln -s "$root/saved-wrapper" "$wrapper"
+if bash "$root/update" --repair-wrapper; then err "Replaced symlink"; fi
+test -L "$wrapper"
+unlink "$wrapper"
+echo "PASS read-only legacy detection, repair, backup and symlink protection"
+for failure in build restart runtime; do
   if [ "$failure" = restart ]; then touch "$root/fail-restart"; fi
   if FAIL=$failure bash "$root/update" --api-mode >"$root/log" 2>&1; then err "Missed $failure failure"; fi
-  grep -q 'Previous version restored' "$root/log" || { cat "$root/log"; exit 1; }
+  grep -q 'Previous version restored' "$APP_DIR/server/.update-result.json" || { cat "$root/log"; exit 1; }
   test "$(git -C "$APP_DIR" rev-parse HEAD)" = "$old"
   grep -qx old "$APP_DIR/dist/index.html"
   grep -qx old "$APP_DIR/server/node_modules/binding"
@@ -118,7 +169,9 @@ for failure in build restart; do
   echo "PASS rollback on $failure failure"
 done
 for mode in --api-mode --terminal; do
-  bash "$root/update" "$mode" >"$root/log" 2>&1 || { cat "$root/log"; exit 1; }
+  args=()
+  if [ "$mode" = --api-mode ]; then args+=(--api-mode); fi
+  bash "$root/update" ${args[@]+"${args[@]}"} >"$root/log" 2>&1 || { cat "$root/log"; exit 1; }
   verify_data
   grep -q '"status":"success"' "$APP_DIR/server/.update-result.json"
   grep -q '^#!/bin/bash' "$root/usr/local/bin/ip-manager-update"
@@ -129,6 +182,15 @@ for mode in --api-mode --terminal; do
   fi
   mv "$APP_DIR/marketing" "$root/personal"
   verify_tree
+  bash "$root/update" --check > "$root/status"
+  grep -q 'Running Node v22' "$root/status"
+  grep -q 'Installation .*including private runtime' "$root/status"
+  grep -q 'Checkout and shortcut verified' "$APP_DIR/server/.update-result.json"
+  echo local > "$APP_DIR/README.md"
+  if bash "$root/update" --check > "$root/status"; then err "Accepted incomplete cleanup"; fi
+  grep -q 'Checkout incomplete' "$root/status"
+  grep -qx local "$APP_DIR/README.md"
+  mv "$APP_DIR/README.md" "$root/retained"
   mv "$root/personal" "$APP_DIR/marketing"
   echo "PASS migration $mode and data preservation"
 done
