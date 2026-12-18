@@ -370,7 +370,7 @@ function HelpModal({ onClose }) {
         <H3>Choose your checks</H3>
         <P>Choose Always on to alert after consecutive failures, Intermittent to record presence silently, or Ignore to skip device checks. Add service monitors separately. Choose a parent to suppress related alerts during an outage.</P>
         <H3>Manage alerts</H3>
-        <P>Under Monitoring → Notifications, save a destination and test delivery. Settings → Notifications continues to handle existing application events. Acknowledging an incident stops reminders while checks continue.</P>
+        <P>Settings and Monitoring open the same Notifications screen. Choose a destination, save and send a test. For ntfy, subscribe on your phone using the server and topic shown. Application events can use a saved destination or their own URL. They have separate triggers and do not follow incident quiet hours.</P>
         <P>Status pages start private. Review public names before publishing. Imported Kuma checks start paused.</P>
         <a className="text-indigo-600" href="https://github.com/xy-io/ip-manager/wiki/Monitoring" target="_blank" rel="noreferrer">Monitoring guide ↗</a>
       </div>

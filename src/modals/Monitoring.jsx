@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
+  Smartphone,
   Camera,
   Server,
   Box,
@@ -167,8 +168,8 @@ const row = (I, a, b, click, right, c = '') => (
 const periods = ['1h', '24h', '7d', '30d', '90d', '1yr'];
 
 const root = '/api/monitoring';
-async function api(path, method = 'GET', body) {
-  const res = await fetch(root + path, {
+async function api(path, method = 'GET', body, base = root) {
+  const res = await fetch(base + path, {
     method,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -293,7 +294,181 @@ function Chart({ id, stamp }) {
     </P>
   );
 }
+function Phone({ url, info, copy }) {
+  const [qr, set] = useState('');
+  useEffect(() => {
+    let live = true;
+    set('');
+    import('qrcode')
+      .then((m) => m.default.toDataURL(url, { width: 400, margin: 4 }))
+      .then((x) => {
+        if (live) set(x);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [url]);
+  return (
+    <P
+      l={
+        <span className="fl">
+          <span className="ic">
+            <Smartphone size={19} />
+          </span>
+          Connect your phone
+        </span>
+      }
+    >
+      {qr && (
+        <div className="ncqr">
+          <img src={qr} alt="QR code for the ntfy web feed" />
+          <div className="mut">Scan to open the web feed</div>
+        </div>
+      )}
+      <ol className="ncsteps">
+        <li>
+          Open <b>ntfy</b> and tap <b>+</b>.{' '}
+          {info.server !== 'https://ntfy.sh' && (
+            <>
+              Select <b>Use another server</b> and enter the server shown.
+            </>
+          )}
+        </li>
+        <li>
+          Enter the topic and tap <b>Subscribe</b>. Send a test and check your phone.
+        </li>
+      </ol>
+      <B onClick={() => copy('Server: ' + info.server + '\nTopic: ' + info.topic)}>
+        <Copy size={15} /> Copy subscription details
+      </B>
+    </P>
+  );
+}
+function Events({ data, run, reload }) {
+  const [draft, edit] = useState(null);
+  const cfg = draft || data.config;
+  const patch = (x) => edit({ ...cfg, ...x });
+  return (
+    <div className="split">
+      <P l="Application events" r={<Chip c={cfg.enabled ? 'good' : ''}>{cfg.enabled ? 'On' : 'Off'}</Chip>}>
+        <T
+          l="Send application alerts"
+          d="Independent of incident quiet hours and repeat rules."
+          v={cfg.enabled}
+          set={(enabled) => patch({ enabled })}
+        />
+        {select(
+          'Send to',
+          cfg.provider,
+          [
+            { id: '', name: 'Separate URL' },
+            ...data.destinations.map((p) => ({ id: p.kind, name: p.kind + ' · ' + p.name })),
+          ],
+          (provider) => patch({ provider }),
+        )}
+        {!cfg.provider && (
+          <div className="pile mt">
+            <F l="Delivery method" opts={['ntfy', 'webhook']} v={cfg.type} set={(type) => patch({ type })} />
+            <label className="field">
+              {cfg.type === 'ntfy' ? 'Full topic URL' : 'Webhook URL'}
+              <input
+                type="password"
+                autoComplete="off"
+                value={cfg.url}
+                onChange={(e) => patch({ url: e.target.value })}
+              />
+            </label>
+          </div>
+        )}
+        <div className="mt">
+          {Object.entries(data.catalogue).map(([k, l]) => (
+            <T key={k} l={l} v={cfg.events[k]} set={(x) => patch({ events: { ...cfg.events, [k]: x } })} />
+          ))}
+        </div>
+        <F
+          l="Failed ping cycles before alerting"
+          opts={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}
+          v={cfg.minOfflineCycles}
+          set={(x) => patch({ minOfflineCycles: Number(x) })}
+        />
+        <div className="fl mt wrap">
+          <B
+            main
+            onClick={() =>
+              run(async () => {
+                await api('/config', 'POST', cfg, '/api/notifications');
+                edit(null);
+                await reload();
+                return 'Application events saved';
+              })
+            }
+          >
+            Save application events
+          </B>
+          <B
+            disabled={!!draft || !(cfg.provider || cfg.url)}
+            onClick={() =>
+              run(async () => {
+                await api('/test', 'POST', {}, '/api/notifications');
+                return 'Destination accepted the test';
+              })
+            }
+          >
+            Test saved settings
+          </B>
+        </div>
+      </P>
+      <P l="Which alerts do I need?">
+        <p>
+          Use delivery rules for monitored services and incidents. Choose application events here for backups,
+          domains, logins and updates.
+        </p>
+        <p className="mt">
+          If a device is already monitored, enabling ping or health alerts here can send a second alert.
+        </p>
+        <p className="mt">
+          A saved destination shares its credentials. Your separate URL stays available if you switch back.
+        </p>
+      </P>
+    </div>
+  );
+}
+
 function Provider({ s, run }) {
+  const [data, update] = useState(),
+    [error, fail] = useState(''),
+    [tab, go] = useState('Destinations');
+  async function reload() {
+    const next = await api('/config', 'GET', undefined, '/api/notifications');
+    update(next);
+  }
+  useEffect(() => {
+    reload().catch((e) => fail(e.message));
+  }, []);
+  if (!data) return <div role="status">{error || 'Loading notification settings…'}</div>;
+  return (
+    <div className="pile">
+      <Tabs opts={['Destinations', 'Application events']} v={tab} set={go} />
+      {tab === 'Application events' ? (
+        <Events {...{ data, run, reload }} />
+      ) : (
+        <Destination {...{ data, s, run, reload }} />
+      )}
+    </div>
+  );
+}
+function Destination({ s, run, data, reload }) {
+  const [feedback, note] = useState('');
+  async function copy(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      note('Copied');
+    } catch {
+      window.prompt('Copy subscription details', text);
+    }
+  }
+
   const [kind, choose] = useState('ntfy');
   const old = s.providers.find((p) => p.kind === kind);
   const [v, set] = useState({}),
@@ -333,136 +508,274 @@ function Provider({ s, run }) {
     set: (x) => set({ ...v, rule: { ...rule, [k]: n ? Number(x) : x } }),
   });
   const reuse = !!old && !changed;
+  const info = data.destinations.find((p) => p.kind === kind);
+  const phone = reuse && kind === 'ntfy' && info?.server;
+  const url = phone ? info.server.replace(/\/+$/, '') + '/' + info.topic : '';
+  const options = ['ntfy', 'Gotify', 'Pushover', 'Telegram', 'Discord', 'Webhook', 'SMTP', 'Home Assistant'];
   return (
-    <div className="duo">
-      <P l="Destinations" r={<Chip>{s.providers.length} connected</Chip>}>
-        <div className="providers">
-          {['ntfy', 'Gotify', 'Pushover', 'Telegram', 'Discord', 'Webhook', 'SMTP', 'Home Assistant'].map(
-            (x) => (
-              <button
-                key={x}
-                className={'pick ' + (kind === x ? 'active' : '')}
-                onClick={() => {
-                  choose(x);
+    <div className="split nc">
+      <div className="pile">
+        <P
+          l={
+            <span className="fl">
+              <span className="ic good">
+                <Bell size={20} />
+              </span>
+              <select
+                aria-label="Destination"
+                className="ncselect"
+                value={kind}
+                onChange={(e) => {
+                  choose(e.target.value);
                   set({});
                   change(false);
+                  note('');
                 }}
               >
-                {x}
-                {s.providers.some((p) => p.kind === x) ? ' ✓' : ''}
-              </button>
-            ),
-          )}
-        </div>
-        {old && (
-          <T
-            l="Replace saved destination"
-            d="Enter all credentials again when replacing."
-            v={changed}
-            set={change}
-          />
-        )}
-        {!reuse && (
-          <div className="pile mt">
-            {kind === 'ntfy' && (
-              <Tabs
-                opts={['Self-hosted', 'ntfy.sh']}
-                v={v.server === 'https://ntfy.sh' ? 'ntfy.sh' : 'Self-hosted'}
-                set={(x) => set({ ...v, server: x === 'ntfy.sh' ? 'https://ntfy.sh' : '' })}
-              />
-            )}
-            {!['Telegram', 'Pushover'].includes(kind) &&
-              field(
-                'server',
-                kind === 'SMTP'
-                  ? 'SMTP host · TLS port 465'
-                  : ['Discord', 'Webhook'].includes(kind)
-                    ? 'Webhook URL'
-                    : 'Server URL · HTTPS',
-              )}
-            {['Pushover', 'SMTP'].includes(kind) && field('user', kind === 'SMTP' ? 'Login' : 'User key')}
-            {kind === 'SMTP' && field('sender', 'From email')}
-            {['ntfy', 'Telegram', 'SMTP'].includes(kind) &&
-              field('topic', { ntfy: 'Topic', Telegram: 'Chat ID', SMTP: 'Recipient email' }[kind])}
-            {kind !== 'Discord' &&
-              field(
-                'token',
-                kind === 'SMTP'
-                  ? 'Password'
-                  : ['ntfy', 'Webhook'].includes(kind)
-                    ? 'Bearer token · optional'
-                    : 'API token',
-              )}
-            <div className="slab">
-              Credentials are encrypted on the server. Use a private topic for sensitive alerts. Saving
-              enables delivery.
+                {options.map((x) => (
+                  <option key={x} value={x}>
+                    {x}
+                    {s.providers.some((p) => p.kind === x) && x !== kind ? ' ✓' : ''}
+                  </option>
+                ))}
+              </select>
+            </span>
+          }
+          r={
+            <Chip c={reuse && !info?.locked ? 'good' : ''}>
+              {info?.locked ? 'Locked' : reuse ? 'Configured' : old ? 'Editing' : 'New'}
+            </Chip>
+          }
+        >
+          {reuse && (
+            <div className="mut">
+              {phone ? (info.server === 'https://ntfy.sh' ? 'Hosted' : 'Self-hosted') + ' · ' : ''}
+              {info?.name}
             </div>
-          </div>
-        )}
-        {old && (
-          <>
+          )}
+          {phone && (
+            <>
+              <div className="slab mt">
+                <div className="kv">
+                  <span>Server</span>
+                  <b>{info.server}</b>
+                </div>
+                <div className="kv">
+                  <span>Topic</span>
+                  <b className="mono">{info.topic}</b>
+                  <B onClick={() => copy(info.topic)}>
+                    <Copy size={14} /> Copy
+                  </B>
+                </div>
+              </div>
+              {!info.hasToken && (
+                <div className="notice warn mt">
+                  <Shield size={17} />
+                  <span>
+                    <b>No token configured.</b> Check who can read and publish to this topic before sending
+                    sensitive details.
+                  </span>
+                </div>
+              )}
+            </>
+          )}
+          {info?.locked && (
+            <p>Unable to read credentials. Check the encryption key before replacing this destination.</p>
+          )}
+          {feedback && <div role="status">{feedback}</div>}
+          {!reuse && (
+            <div className="pile mt">
+              {field('name', 'Display name', info?.name || 'IP Manager')}
+              {old && (
+                <div className="notice warn">
+                  Re-enter credentials to replace this destination. A blank optional token removes it.
+                  {data.config.provider === kind ? ' This also changes application event delivery.' : ''}
+                </div>
+              )}
+              {kind === 'ntfy' && (
+                <Tabs
+                  opts={['Self-hosted', 'ntfy.sh']}
+                  v={v.server === 'https://ntfy.sh' ? 'ntfy.sh' : 'Self-hosted'}
+                  set={(x) => set({ ...v, server: x === 'ntfy.sh' ? 'https://ntfy.sh' : '' })}
+                />
+              )}
+              {!['Telegram', 'Pushover'].includes(kind) &&
+                field(
+                  'server',
+                  kind === 'SMTP'
+                    ? 'SMTP host · TLS port 465'
+                    : ['Discord', 'Webhook'].includes(kind)
+                      ? 'Webhook URL'
+                      : 'Server URL · HTTPS',
+                  info?.server || '',
+                )}
+              {['Pushover', 'SMTP'].includes(kind) && field('user', kind === 'SMTP' ? 'Login' : 'User key')}
+              {kind === 'SMTP' && field('sender', 'From email')}
+              {['ntfy', 'Telegram', 'SMTP'].includes(kind) &&
+                field(
+                  'topic',
+                  { ntfy: 'Topic', Telegram: 'Chat ID', SMTP: 'Recipient email' }[kind],
+                  info?.topic || '',
+                )}
+              {kind === 'ntfy' && (
+                <B
+                  onClick={() =>
+                    set({
+                      ...v,
+                      topic:
+                        'ip-manager-' +
+                        Array.from(crypto.getRandomValues(new Uint8Array(12)), (x) =>
+                          x.toString(16).padStart(2, '0'),
+                        ).join(''),
+                    })
+                  }
+                >
+                  Generate random topic
+                </B>
+              )}
+              {kind !== 'Discord' &&
+                field(
+                  'token',
+                  kind === 'SMTP'
+                    ? 'Password'
+                    : ['ntfy', 'Webhook'].includes(kind)
+                      ? 'Bearer token · optional'
+                      : 'API token',
+                )}
+              <div className="slab">
+                Credentials are encrypted on the server. Use a private topic for sensitive alerts. Saving
+                enables delivery.
+              </div>
+            </div>
+          )}
+          {old && (
             <div className="fl mt wrap">
               <B
-                onClick={() =>
-                  run(async () => {
-                    const result = await api('/providers/' + encodeURIComponent(kind) + '/test', 'POST', {});
-                    return result.ok ? 'Provider accepted the test' : 'Delivery failed';
-                  })
-                }
+                onClick={() => {
+                  set({ rule: v.rule });
+                  change(!changed);
+                }}
               >
-                Test saved destination
+                {changed ? 'Cancel edit' : 'Edit destination'}
               </B>
+              {reuse && (
+                <B
+                  main
+                  onClick={() =>
+                    run(async () => {
+                      const result = await api(
+                        '/providers/' + encodeURIComponent(kind) + '/test',
+                        'POST',
+                        {},
+                      );
+                      if (!result.ok) throw Error('Delivery failed. Check the saved destination.');
+                      return 'Provider accepted the test';
+                    })
+                  }
+                >
+                  <Send size={15} />
+                  Send test notification
+                </B>
+              )}
+            </div>
+          )}
+        </P>
+        <P l="Delivery rules" r={<span className="mut">Server time</span>}>
+          <div className="fields">
+            {select(
+              'Send alerts for',
+              rule.route,
+              [
+                { id: 'all', name: 'All incidents' },
+                { id: 'critical', name: 'Critical only' },
+                { id: 'recovery', name: 'Recovery only' },
+              ],
+              r('route').set,
+            )}
+            {select(
+              'Repeat while down',
+              String(rule.repeat),
+              [0, 15, 30, 60].map((n) => ({ id: String(n), name: n ? 'Every ' + n + ' minutes' : 'Never' })),
+              r('repeat', true).set,
+            )}
+          </div>
+          <T l="Recovery messages" {...r('recover')} />
+          <T l="Quiet hours" d="Server local time" {...r('quiet')} />
+          {rule.quiet && (
+            <>
+              <div className="fields">
+                {['start', 'end'].map((k) => (
+                  <F key={k} l={k + ' hour'} opts={Array.from({ length: 24 }, (_, i) => i)} {...r(k, true)} />
+                ))}
+              </div>
+              <T l="Allow critical alerts through" {...r('override')} />
+            </>
+          )}
+          <T l="Daily summary" d="08:00 server time" {...r('daily')} />
+          <div className="mt">
+            <B
+              main
+              onClick={() =>
+                run(async () => {
+                  await api('/providers', 'PUT', {
+                    kind,
+                    revision: s.revision,
+                    ...(!reuse ? { server: info?.server, topic: info?.topic } : {}),
+                    ...v,
+                    rule,
+                    reuse,
+                  });
+                  await reload();
+                  set({});
+                  change(false);
+                  return 'Destination saved';
+                })
+              }
+            >
+              {reuse ? 'Save changes' : 'Save destination'}
+            </B>
+          </div>
+        </P>
+      </div>
+      <div className="pile">
+        {phone && <Phone {...{ url, info, copy }} />}
+        {old ? (
+          <P l="Last delivery">
+            {old.lastResult ? (
+              <>
+                <Chip c={old.lastResult.ok ? 'good' : 'bad'}>
+                  {old.lastResult.ok ? 'Accepted by ' + kind : 'Delivery failed'}
+                </Chip>
+                <p className="mt">{date(old.lastResult.at)}</p>
+              </>
+            ) : (
+              <span>No deliveries yet</span>
+            )}
+            <p className="mut mt">Device receipt is unconfirmed. Send a test and check your device.</p>
+            <div className="mt">
               <B
                 onClick={() =>
                   confirm('Disconnect ' + kind + '?') &&
-                  run(() => api('/providers/' + encodeURIComponent(kind), 'DELETE', { revision: s.revision }))
+                  run(async () => {
+                    await api('/providers/' + encodeURIComponent(kind), 'DELETE', { revision: s.revision });
+                    set({});
+                    change(false);
+                    await reload();
+                    return 'Disconnected';
+                  })
                 }
               >
-                Disconnect
+                Disconnect {kind}
               </B>
             </div>
-            <div className="mut mt">
-              {old.lastResult
-                ? (old.lastResult.ok ? 'Accepted' : 'Failed') + ' · ' + date(old.lastResult.at)
-                : 'No deliveries yet'}
-            </div>
-          </>
+          </P>
+        ) : (
+          <P l="Getting started">
+            Choose a service from the destination menu. Saving turns on monitoring alerts for that service.{' '}
+            {kind === 'ntfy' && 'Save a topic to see phone setup instructions and a QR code.'}
+          </P>
         )}
-      </P>
-      <P l="Delivery rules">
-        <div className="fields">
-          <F l="Route" opts={['all', 'critical', 'recovery']} {...r('route')} />
-          <F l="Repeat · minutes (0 off)" opts={[0, 15, 30, 60]} {...r('repeat', true)} />
-        </div>
-        <T l="Recovery messages" {...r('recover')} />
-        <T l="Quiet hours" d="Server local time" {...r('quiet')} />
-        {rule.quiet && (
-          <>
-            <div className="fields">
-              {['start', 'end'].map((k) => (
-                <F key={k} l={k + ' hour'} opts={Array.from({ length: 24 }, (_, i) => i)} {...r(k, true)} />
-              ))}
-            </div>
-            <T l="Allow critical alerts through" {...r('override')} />
-          </>
-        )}
-        <T l="Daily summary" d="08:00 server time" {...r('daily')} />
-        <div className="mt">
-          <B
-            main
-            onClick={() =>
-              run(async () => {
-                await api('/providers', 'PUT', { kind, revision: s.revision, ...v, rule, reuse });
-                set({});
-                change(false);
-                return 'Destination saved';
-              })
-            }
-          >
-            Save {kind}
-          </B>
-        </div>
-      </P>
+      </div>
     </div>
   );
 }
@@ -695,10 +1008,10 @@ function Importer({ run }) {
   );
 }
 import { useModalA11y } from '../shared/common';
-export default function Monitoring({ onClose, dark, toggle }) {
+export default function Monitoring({ onClose, dark, toggle, initialPage = 0 }) {
   const ref = useModalA11y(onClose);
   const [s, load] = useState(),
-    [page, show] = useState(0),
+    [page, show] = useState(initialPage),
     [error, fail] = useState(''),
     [message, notify] = useState(''),
     [busy, wait] = useState(false);

@@ -352,183 +352,6 @@ function ArpPresenceTab() {
 // the dialog is announced, focus moves into it and cannot Tab out, and focus
 // returns to whatever opened it on close. Escape closes, when the modal is
 // dismissible.
-function NotificationsTab() {
-  const [config, setConfig] = useState(null);
-  const [catalogue, setCatalogue] = useState({});
-  const [saving, setSaving] = useState(false);
-  const [testing, setTesting] = useState(false);
-  const [message, setMessage] = useState(null);
-
-  useEffect(() => {
-    fetch('/api/notifications/config')
-      .then(r => r.json())
-      .then(d => { setConfig(d.config); setCatalogue(d.catalogue || {}); })
-      .catch(() => setMessage({ kind: 'error', text: 'Could not load notification settings' }));
-  }, []);
-
-  const save = async (patch) => {
-    setSaving(true);
-    setMessage(null);
-    try {
-      const r = await fetch('/api/notifications/config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(patch),
-      });
-      const d = await r.json();
-      if (!r.ok) { setMessage({ kind: 'error', text: d.error || 'Could not save' }); return; }
-      setConfig(d.config);
-      setMessage({ kind: 'ok', text: 'Saved' });
-      setTimeout(() => setMessage(null), 2500);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const sendTest = async () => {
-    setTesting(true);
-    setMessage(null);
-    try {
-      const r = await fetch('/api/notifications/test', { method: 'POST' });
-      const d = await r.json();
-      setMessage(r.ok
-        ? { kind: 'ok', text: `Test sent to ${d.sentTo}. If nothing arrives, check the URL and that the server can reach it.` }
-        : { kind: 'error', text: d.error || 'Could not send test' });
-    } finally {
-      setTesting(false);
-    }
-  };
-
-  if (!config) return <div className="text-sm text-slate-400">Loading notification settings…</div>;
-
-  const placeholder = config.type === 'ntfy'
-    ? 'https://ntfy.sh/your-topic-name'
-    : 'https://example.com/webhook';
-
-  return (
-    <div className="space-y-6">
-      <div>
-        <h3 className="text-sm font-semibold text-slate-700 mb-1">Notifications</h3>
-        <p className="text-xs text-slate-500 leading-relaxed">
-          Push an alert when something changes — a device drops off, a health check fails, a domain is about to expire.
-          Sends to an <a href="https://ntfy.sh" target="_blank" rel="noopener noreferrer" className="text-emerald-600 hover:underline">ntfy</a> topic
-          or any webhook endpoint. No Home Assistant required.
-        </p>
-      </div>
-
-      {message && (
-        <div className={`text-xs rounded-lg px-3 py-2 border ${
-          message.kind === 'ok'
-            ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
-            : 'text-red-600 bg-red-50 border-red-200'
-        }`}>{message.text}</div>
-      )}
-
-      {/* Destination */}
-      <div className="border border-slate-200 rounded-xl p-4 space-y-3">
-        <div className="flex items-center gap-2">
-          <input
-            id="notif-enabled"
-            type="checkbox"
-            checked={config.enabled}
-            onChange={e => save({ enabled: e.target.checked })}
-            className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-          />
-          <label htmlFor="notif-enabled" className="text-sm font-medium text-slate-700">Enable notifications</label>
-        </div>
-
-        <div>
-          <label htmlFor="notif-type" className="block text-xs font-medium text-slate-600 mb-1">Destination type</label>
-          <select
-            id="notif-type"
-            value={config.type}
-            onChange={e => setConfig(c => ({ ...c, type: e.target.value }))}
-            className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-emerald-500"
-          >
-            <option value="ntfy">ntfy — plain text push to a topic</option>
-            <option value="webhook">Webhook — JSON POST</option>
-          </select>
-        </div>
-
-        <div>
-          <label htmlFor="notif-url" className="block text-xs font-medium text-slate-600 mb-1">Destination URL</label>
-          <input
-            id="notif-url"
-            type="url"
-            value={config.url}
-            onChange={e => setConfig(c => ({ ...c, url: e.target.value }))}
-            placeholder={placeholder}
-            className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono outline-none focus:ring-2 focus:ring-emerald-500"
-          />
-          <p className="text-xs text-slate-400 mt-1">
-            {config.type === 'ntfy'
-              ? 'Pick any hard-to-guess topic name — anyone who knows it can read your alerts.'
-              : 'Receives a JSON body with type, message, meta and timestamp.'}
-          </p>
-        </div>
-
-        <div>
-          <label htmlFor="notif-cycles" className="block text-xs font-medium text-slate-600 mb-1">
-            Failed ping cycles before alerting
-          </label>
-          <input
-            id="notif-cycles"
-            type="number"
-            min="1"
-            max="10"
-            value={config.minOfflineCycles}
-            onChange={e => setConfig(c => ({ ...c, minOfflineCycles: e.target.value }))}
-            className="w-24 px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-emerald-500"
-          />
-          <p className="text-xs text-slate-400 mt-1">
-            Pings run every 60 seconds. A value of 2 means a device must be unreachable for two consecutive checks before you are told — this filters out dropped packets.
-          </p>
-        </div>
-
-        <div className="flex gap-2 pt-1">
-          <button
-            onClick={() => save({ type: config.type, url: config.url, minOfflineCycles: config.minOfflineCycles })}
-            disabled={saving}
-            className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-medium hover:bg-emerald-700 disabled:opacity-50 transition-colors"
-          >
-            {saving ? 'Saving…' : 'Save'}
-          </button>
-          <button
-            onClick={sendTest}
-            disabled={testing || !config.url}
-            className="px-4 py-2 bg-slate-100 border border-slate-200 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-200 disabled:opacity-50 transition-colors"
-          >
-            {testing ? 'Sending…' : 'Send test'}
-          </button>
-        </div>
-        <p className="text-xs text-slate-400">A test sends regardless of whether notifications are enabled, so you can check delivery first.</p>
-      </div>
-
-      {/* Events */}
-      <div>
-        <h4 className="text-sm font-semibold text-slate-700 mb-2">Which events to send</h4>
-        <div className="border border-slate-200 rounded-xl overflow-hidden">
-          {Object.entries(catalogue).map(([key, description]) => (
-            <div key={key} className="flex items-start gap-3 px-3 py-2.5 border-b border-slate-100 last:border-0">
-              <input
-                id={`evt-${key}`}
-                type="checkbox"
-                checked={!!config.events[key]}
-                onChange={e => save({ events: { [key]: e.target.checked } })}
-                className="mt-0.5 w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 shrink-0"
-              />
-              <label htmlFor={`evt-${key}`} className="flex-1 cursor-pointer">
-                <span className="block text-sm text-slate-700">{description}</span>
-                <code className="text-xs text-slate-400 font-mono">{key}</code>
-              </label>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function ActivityTab() {
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -2489,7 +2312,7 @@ function DnsTab({ networks, dnsConfig, dnsStatus, dnsLoading, onSave, onRun }) {
   );
 }
 
-function SettingsModal({ config, onSave, onClose, onClear, locations, onRenameLocation, onDeleteLocation, tags, onRenameTag, onDeleteTag, canDeleteNetwork, onDeleteNetwork, showFreeInList, onToggleShowFreeInList, ipData, networks, onRestore, dnsConfig, dnsStatus, dnsLoading, onSaveDnsConfig, onRunDns, proxmoxSyncConfig, proxmoxSyncStatus, proxmoxSyncLoading, onSaveProxmoxSyncConfig, onRunProxmoxSync, updateAvailable, initialTab, onOpenWatch, onRegistrar }) {
+function SettingsModal({ config, onSave, onClose, onClear, locations, onRenameLocation, onDeleteLocation, tags, onRenameTag, onDeleteTag, canDeleteNetwork, onDeleteNetwork, showFreeInList, onToggleShowFreeInList, ipData, networks, onRestore, dnsConfig, dnsStatus, dnsLoading, onSaveDnsConfig, onRunDns, proxmoxSyncConfig, proxmoxSyncStatus, proxmoxSyncLoading, onSaveProxmoxSyncConfig, onRunProxmoxSync, updateAvailable, initialTab, onOpenWatch, onRegistrar, onNotifications }) {
   const modalRef = useModalA11y(typeof onClose === 'function' ? onClose : null);
   const [form, setForm] = useState({
     networkName: config.networkName,
@@ -2714,7 +2537,7 @@ function SettingsModal({ config, onSave, onClose, onClear, locations, onRenameLo
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => tab.id === 'notifications' ? onNotifications() : setActiveTab(tab.id)}
                   className={`w-full text-left px-4 py-2.5 text-sm transition-colors flex items-center justify-between ${activeTab === tab.id ? 'bg-white text-slate-800 font-semibold shadow-sm border-r-2 border-emerald-500' : 'text-slate-500 hover:text-slate-700 hover:bg-white/60'}`}
                 >
                   {tab.label}
@@ -2733,7 +2556,7 @@ function SettingsModal({ config, onSave, onClose, onClear, locations, onRenameLo
           <div className={`flex-1 overflow-y-auto ${activeTab === 'updates' ? 'min-w-0 p-3 sm:p-6' : 'p-6'}`}>
             {activeTab === 'updates' && (
               <select aria-label="Settings section" className="sm:hidden w-full rounded-lg border border-slate-200 bg-white px-3 py-2 mb-3 text-sm text-slate-700"
-                value={activeTab} onChange={e => setActiveTab(e.target.value)}>
+                value={activeTab} onChange={e => e.target.value === 'notifications' ? onNotifications() : setActiveTab(e.target.value)}>
                 {settingsTabs.map(tab => <option key={tab.id} value={tab.id}>{tab.label}</option>)}
               </select>
             )}
@@ -3370,7 +3193,7 @@ function SettingsModal({ config, onSave, onClose, onClear, locations, onRenameLo
 
             {/* ── NOTIFICATIONS TAB ── */}
             {activeTab === 'notifications' && (
-              <NotificationsTab />
+              <button onClick={onNotifications}>Open notification settings</button>
             )}
 
             {/* ── NETWORK WATCH TAB ── */}
@@ -6288,6 +6111,7 @@ export default function IPAddressManager() {
             setShowSettings(false);
           }}
           onClose={() => setShowSettings(false)}
+          onNotifications={() => { setShowSettings(false); setShowMonitoring('notifications'); }}
           onRegistrar={() => { setShowSettings(false); setShowDomains('registrar'); }}
           onOpenWatch={() => { setShowSettings(false); setShowWatch(true); }}
           onClear={() => {
@@ -6418,7 +6242,7 @@ export default function IPAddressManager() {
       )}
 
       {/* Domains View */}
-      {showMonitoring && <ModalSuspense><Monitoring onClose={()=>setShowMonitoring(false)} dark={darkMode} toggle={()=>setTheme(darkMode?'light':'dark')}/></ModalSuspense>}
+      {showMonitoring && <ModalSuspense><Monitoring initialPage={showMonitoring==='notifications'?5:0} onClose={()=>setShowMonitoring(false)} dark={darkMode} toggle={()=>setTheme(darkMode?'light':'dark')}/></ModalSuspense>}
       {showDomains && <ModalSuspense><DomainsView initialSettings={showDomains === 'registrar'} onClose={() => { setShowDomains(false); fetchDomains(); }} /></ModalSuspense>}
 
       {/* QR Code Modal */}

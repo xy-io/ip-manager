@@ -1,3 +1,13 @@
+## v2.22.1 — Notifications in one place
+
+Open **Settings → Notifications** or **Monitoring → Notifications**. For ntfy, copy the topic, subscribe on your phone and send a test. The QR code opens the web feed. Check the phone itself to confirm receipt.
+
+Under **Application events**, keep your existing URL or choose a saved destination. Existing delivery settings stay in place. Incident quiet hours and repeats apply only to monitoring.
+
+[Notification guide](https://github.com/xy-io/ip-manager/wiki/Notifications)
+
+---
+
 ## v2.22.0 — Device and service monitoring
 
 Open **Monitoring** above the IP cards to add service checks, review incidents and send alerts through ntfy or another destination. Checks and publishing start off. Existing IP cards and the discovery ledger stay in place.
@@ -19,11 +29,3 @@ The upgrade **to** v2.21.5 still starts with the previous updater. If the old pr
 The updater checks the running Node executable, API response, server checkout and update shortcut. It reports the installed size and the space used by the private runtime. A failed runtime check triggers rollback.
 
 After upgrading, run `bash /opt/ip-manager/scripts/update.sh --check` as root. This checks the installation without rebuilding or restarting it. If the shortcut is outdated, use `bash /opt/ip-manager/scripts/update.sh --repair-wrapper` to save the previous file and replace it.
-
----
-
-## v2.21.3 — Smaller server installations
-
-New installations fetch only the application and its build files. The full wiki and marketing website now live outside the app repository. The changelog and recent What’s New summaries remain available locally.
-
-Older launchers can leave a migration incomplete. See the [upgrade and recovery guide](https://github.com/xy-io/ip-manager/wiki/Updating) before updating.

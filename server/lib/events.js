@@ -37,6 +37,7 @@ const defaultNotificationConfig = () => ({
   enabled: false,
   type: 'ntfy',            // 'ntfy' | 'webhook'
   url: '',
+  provider: '',
   events: Object.fromEntries(Object.keys(NOTIFY_EVENTS).map((k) => [
     k, ['device.offline', 'health.down', 'domain.expiring', 'backup.failed'].includes(k),
   ])),
@@ -80,15 +81,20 @@ function recordEvent({ type, message, meta = {}, req = null }) {
 }
 
 // Fire-and-forget delivery. Never throws into the caller.
-function dispatchNotification(event) {
+async function dispatchNotification(event, test = false) {
   let cfg;
   try { cfg = getNotificationConfig(); } catch { return; }
-  if (!cfg.enabled || !cfg.url) return;
-  if (!cfg.events || !cfg.events[event.type]) return;
+  if (!test && (!cfg.enabled || !cfg.events?.[event.type])) return false;
 
   const priority = ['device.offline', 'health.down', 'backup.failed'].includes(event.type) ? 'high' : 'default';
 
   try {
+    if (cfg.provider) {
+      const M = require('./monitoring');
+      const p = M.get().providers.find(x => x.kind === cfg.provider);
+      return p ? await M.send(p, event.message, priority === 'high') : false;
+    }
+    if (!cfg.url) return false;
     const target = new URL(cfg.url);
     const lib = target.protocol === 'http:' ? http : https;
 
@@ -115,26 +121,24 @@ function dispatchNotification(event) {
     const payload = Buffer.from(body, 'utf8');
     headers['Content-Length'] = payload.length;
 
-    const request = lib.request({
-      hostname: target.hostname,
-      port: target.port || (target.protocol === 'http:' ? 80 : 443),
-      path: target.pathname + target.search,
-      method: 'POST',
-      headers,
-      timeout: 8000,
-    }, (res) => {
-      res.resume(); // drain
-      if (res.statusCode >= 400) {
-        console.warn(`[notify] ${cfg.type} responded ${res.statusCode} for ${event.type}`);
-      }
+    return await new Promise(resolve => {
+      const request = lib.request({
+        hostname: target.hostname,
+        port: target.port || (target.protocol === 'http:' ? 80 : 443),
+        path: target.pathname + target.search,
+        method: 'POST',
+        headers,
+        timeout: 8000,
+      }, (res) => {
+        res.resume(); // drain
+        resolve(res.statusCode >= 200 && res.statusCode < 300);
+      });
+      request.on('timeout', () => request.destroy(new Error('timeout')));
+      request.on('error', () => resolve(false));
+      request.end(payload);
     });
-
-    request.on('timeout', () => { request.destroy(new Error('timeout')); });
-    request.on('error', (err) => console.warn(`[notify] delivery failed for ${event.type}: ${err.message}`));
-    request.write(payload);
-    request.end();
-  } catch (err) {
-    console.warn(`[notify] could not dispatch ${event.type}: ${err.message}`);
+  } catch {
+    return false;
   }
 }
 

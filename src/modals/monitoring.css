@@ -979,3 +979,41 @@ html.dark .monRoot {
 .monRoot .fl.wrap {
   flex-wrap: wrap;
 }
+.monRoot .ncselect {
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  max-width: 165px;
+}
+.monRoot .nc .kv b {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.monRoot .ncqr {
+  text-align: center;
+}
+.monRoot .ncqr img {
+  margin: 0 auto 5px;
+  width: 166px;
+  border-radius: 12px;
+  border: 1px solid var(--edge);
+}
+.monRoot .ncsteps {
+  list-style: decimal;
+  padding-left: 20px;
+  margin: 16px 0;
+}
+.monRoot .ncsteps li {
+  padding: 5px;
+}
+.monRoot .ncsteps li::marker {
+  color: var(--accent);
+  font-weight: bold;
+}
+.monRoot .nc .bt,
+.monRoot .nc .kv {
+  flex-wrap: wrap;
+}
+.monRoot .nc .slab .kv {
+  gap: 10px;
+}

@@ -2740,11 +2740,17 @@ app.delete('/api/keys/:id', requireAuth, (req, res) => {
 
 // GET /api/notifications/config — current configuration and the event catalogue
 app.get('/api/notifications/config', requireAuth, (req, res) => {
-  res.json({ config: getNotificationConfig(), catalogue: NOTIFY_EVENTS });
+  if (req.apiKey) return res.status(403).json({ error: 'Browser session required' });
+  const M = require('./lib/monitoring');
+  res.set('Cache-Control', 'no-store').json({
+    config: getNotificationConfig(), catalogue: NOTIFY_EVENTS,
+    destinations: M.get().providers.map(M.destination),
+  });
 });
 
 // POST /api/notifications/config — save configuration
 app.post('/api/notifications/config', requireAuth, (req, res) => {
+  if (req.apiKey) return res.status(403).json({ error: 'Browser session required' });
   const { enabled, type, url, events, minOfflineCycles } = req.body || {};
 
   if (type !== undefined && type !== 'ntfy' && type !== 'webhook') {
@@ -2757,13 +2763,17 @@ app.post('/api/notifications/config', requireAuth, (req, res) => {
       return res.status(400).json({ error: 'url must be http:// or https://' });
     }
   }
-  if (enabled && !url) {
+  const current = getNotificationConfig();
+  const provider = req.body?.provider ?? current.provider;
+  if (provider !== '' && !require('./lib/monitoring').get().providers.some(p => p.kind === provider)) {
+    return res.status(400).json({ error: 'Select a saved destination' });
+  }
+  if ((enabled ?? current.enabled) && !provider && !String(url ?? current.url).trim()) {
     return res.status(400).json({ error: 'A destination URL is required to enable notifications' });
   }
 
-  const current = getNotificationConfig();
   const next = {
-    ...current,
+    ...current, provider,
     ...(enabled !== undefined ? { enabled: !!enabled } : {}),
     ...(type !== undefined ? { type } : {}),
     ...(url !== undefined ? { url: String(url).trim() } : {}),
@@ -2773,18 +2783,19 @@ app.post('/api/notifications/config', requireAuth, (req, res) => {
       : {}),
   };
   dbSet('notification_config', next);
-  recordEvent({ type: 'config.notifications_updated', message: `Notifications ${next.enabled ? 'enabled' : 'disabled'} (${next.type})`, req });
+  recordEvent({ type: 'config.notifications_updated', message: `Notifications ${next.enabled ? 'enabled' : 'disabled'} (${next.provider || next.type})`, req });
   res.json({ config: next });
 });
 
 // POST /api/notifications/test — send a test message using the saved settings
-app.post('/api/notifications/test', requireAuth, (req, res) => {
+app.post('/api/notifications/test', requireAuth, async (req, res) => {
+  if (req.apiKey) return res.status(403).json({ error: 'Browser session required' });
   const cfg = getNotificationConfig();
-  if (!cfg.url) return res.status(400).json({ error: 'Save a destination URL first' });
+  if (!cfg.provider && !cfg.url) return res.status(400).json({ error: 'Save a destination URL first' });
 
   // Bypass the enabled flag and the per-event toggles for the test, so the user
   // can verify delivery before switching notifications on.
-  dispatchNotification({
+  const ok = await dispatchNotification({
     id: 'test',
     ts: new Date().toISOString(),
     type: Object.keys(cfg.events).find((k) => cfg.events[k]) || 'device.offline',
@@ -2792,8 +2803,9 @@ app.post('/api/notifications/test', requireAuth, (req, res) => {
     meta: { test: true },
     actor: 'session',
     source: null,
-  });
-  res.json({ ok: true, sentTo: cfg.url, type: cfg.type });
+  }, true);
+  if (!ok) return res.status(502).json({ error: 'Delivery failed. Check the saved destination.' });
+  res.json({ ok: true, sentTo: cfg.provider || cfg.url, type: cfg.provider || cfg.type });
 });
 
 // ── Audit log ─────────────────────────────────────────────────────────────────

@@ -1,6 +1,8 @@
 # IP Address Manager roadmap
 
-**Current release [v2.22.0](https://github.com/xy-io/ip-manager/releases/tag/v2.22.0)** · Updated 18 December 2026
+**Current release [v2.22.1](https://github.com/xy-io/ip-manager/releases/tag/v2.22.1)** · Updated 18 December 2026
+
+In **v2.22.1**, Settings and Monitoring open the same [Notifications](https://github.com/xy-io/ip-manager/wiki/Notifications) screen. Existing destinations and event choices stay in place.
 
 Open **Monitoring** above the IP cards to add service checks, review incidents and send alerts through ntfy or another destination. Checks and publishing start off. Existing IP cards and the discovery ledger stay in place.
 
@@ -44,6 +46,7 @@ See the [changelog](./CHANGELOG.md) for full release notes.
 
 | Version | Feature |
 |---------|---------|
+| v2.22.1 | Unified notification settings, ntfy phone setup, shared destinations and verified test results |
 | v2.22.0 | Device profiles, service checks, incidents, ntfy and other destinations, status pages and Kuma import |
 | v2.21.5 | Independent web updates, reconnectable progress, verified version and recovery |
 | v2.21.4 | Runtime verification, checkout checks, shortcut repair and disk usage reporting |

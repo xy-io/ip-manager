@@ -161,6 +161,8 @@ function mount(app) {
     '/api/monitoring/providers/:kind',
     write((req, s, b) => {
       M.revision(s, b);
+      valid(require('../lib/events').getNotificationConfig().provider !== req.params.kind,
+        'Choose another application event destination before disconnecting', 409);
       s.providers = s.providers.filter((x) => x.kind !== req.params.kind);
       s.revision++;
       return { ok: true };

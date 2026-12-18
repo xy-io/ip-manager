@@ -316,6 +316,18 @@ function record(s, m, d, result) {
   }
   if (!muted) return { i, type: 'failure' };
 }
+// Only the signed-in notification editor needs subscription details.
+function destination(p) {
+  const result = { kind: p.kind, name: p.name || (p.kind === 'ntfy' ? 'IP Manager' : p.kind) };
+  if (p.kind !== 'ntfy') return result;
+  try {
+    const data = JSON.parse(open(keyFile, 'monitor:' + p.kind, p.data));
+    checkDestination(data);
+    return { ...result, server: data.server, topic: data.topic, hasToken: !!data.token };
+  } catch {
+    return { ...result, locked: true };
+  }
+}
 function provider(s, b) {
   revision(s, b);
   const { kind, rule: r } = b;
@@ -345,7 +357,9 @@ function provider(s, b) {
     data = seal(keyFile, 'monitor:' + kind, JSON.stringify(p));
   }
   valid(data, 'Set up the destination first');
-  const row = { kind, rule, data };
+  const name = b.name ?? old?.name ?? '';
+  valid(typeof name === 'string' && name.length <= 60, 'Use a name up to 60 characters');
+  const row = { ...(b.reuse ? old : {}), kind, rule, data, name: name.trim() };
   s.providers = s.providers.filter((x) => x.kind !== kind).concat(row);
   s.revision++;
   return providerView(row);
@@ -487,6 +501,7 @@ module.exports = {
   history,
   record,
   provider,
+  destination,
   send,
   tick,
   hash,

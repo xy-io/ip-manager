@@ -6,6 +6,22 @@ The current version's release notes are always shown in [README.md](./README.md)
 
 ---
 
+## v2.22.1
+
+**Notifications in one place**
+
+Open **Settings → Notifications** or **Monitoring → Notifications**. For ntfy, copy the topic, subscribe on your phone and send a test. The QR code opens the web feed. Check the phone itself to confirm receipt.
+
+Under **Application events**, keep your existing URL or choose a saved destination. Existing delivery settings stay in place. Incident quiet hours and repeats apply only to monitoring.
+
+[Notification guide](https://github.com/xy-io/ip-manager/wiki/Notifications)
+
+Delivery tests now wait for provider acceptance even when application alerts are disabled. Editing incident rules preserves saved credentials and delivery history.
+
+**API impact** — apiVersion 1.3 remains compatible. Session-only GET /api/notifications/config adds destination summaries and config.provider. POST accepts a saved provider or an empty string for direct delivery. Failed application tests return HTTP 502. API keys cannot read subscription details.
+
+---
+
 ## v2.22.0
 
 For v2.21.5, use Settings → Updates or the terminal. On v2.21.4 and earlier, use the terminal with a current backup. After the first upgrade completes, run `bash /opt/ip-manager/scripts/update.sh --check`. If the runtime, checkout or shortcut is incomplete, run `bash /opt/ip-manager/scripts/update.sh` once using the new script, then repeat the check. Wait for any existing update to finish first.
