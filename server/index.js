@@ -895,7 +895,7 @@ app.delete('/api/watch/ledger', (req, res) => {
 });
 
 // ── What's new ────────────────────────────────────────────────────────────────
-// Shown once after an update. The content comes from wiki/Whats-New.md so there
+// Shown once after an update. The content comes from server/release-notes.md so there
 // is one set of notes to maintain rather than two that drift.
 
 const getWhatsNewState = () => dbGet('whats_new_state') || { lastSeenVersion: null, suppressed: false };

@@ -48,11 +48,21 @@ You can paste your full network address (e.g. `192.168.0.0` or `172.16.0.0`) and
 
 ## Latest releases
 
+### v2.21.3 — Smaller server installations
+
+New installations fetch only the application and its build files. The full wiki and marketing website now live outside the app repository. The changelog and recent What’s New summaries remain available locally.
+
+**Upgrading from v2.21.2 or earlier?** Run `ip-manager-update` once to install this release. After it succeeds, run the same command again to apply the new checkout rules and Node 22 runtime. Keep a current backup and check each result before continuing.
+
+[Update guide](https://github.com/xy-io/ip-manager/wiki/Updating)
+
+---
+
 ### v2.21.2 — Four registrars and clearer public lookups
 
 Open **Tools → Domains → Registrar settings** to connect Amazon Route 53 Domains, Namecheap or Porkbun alongside Cloudflare. Each connection has its own daily sync, import review and automatic import setting. Existing Cloudflare links stay in place. Manual tracking uses free public registry lookups without an account.
 
-[Setup guide](./wiki/Domain-Tracker.md) · [Light preview](./marketing/screenshots/registrars-2.21.2.png) · [Dark preview](./marketing/screenshots/registrars-dark-2.21.2.png)
+[Setup guide](https://github.com/xy-io/ip-manager/wiki/Domain-Tracker) · [Light preview](https://ip-manager.app/screenshots/registrars-2.21.2.png) · [Dark preview](https://ip-manager.app/screenshots/registrars-dark-2.21.2.png)
 
 ---
 
@@ -60,25 +70,17 @@ Open **Tools → Domains → Registrar settings** to connect Amazon Route 53 Dom
 
 In **Tools → Domains → Registrar settings**, choose individual matches or select **Link all**. Review the names and confirm to keep the same records and IDs. Unlink from a domain’s **Registration details** to return to manual public lookups. Automatic import never links manual entries.
 
-[Setup guide](./wiki/Domain-Tracker.md) · [Registrar settings in light mode](./marketing/screenshots/registrar-2.21.1.png) · [Dark mode](./marketing/screenshots/registrar-dark-2.21.1.png)
+[Setup guide](https://github.com/xy-io/ip-manager/wiki/Domain-Tracker) · [Registrar settings in light mode](https://ip-manager.app/screenshots/registrar-2.21.1.png) · [Dark mode](https://ip-manager.app/screenshots/registrar-dark-2.21.1.png)
 
 ---
 
-### v2.21.0 — Optional Cloudflare Registrar
-
-Open **Tools → Domains → Registrar settings** to connect Cloudflare with a read-only token. Review new domains before importing them, or turn on automatic import. Matching manual entries continue using public lookups. Disconnecting keeps your tracked domains.
-
-[Setup guide](./wiki/Domain-Tracker.md) · [Light mode](./marketing/screenshots/domains-v2.21.png) · [Dark mode](./marketing/screenshots/domains-dark-v2.21.png)
-
----
-
-[Full release history](./CHANGELOG.md) · [Roadmap](./ROADMAP.md) · [Dashboard guide](./wiki/All-Devices.md)
+[Full release history](./CHANGELOG.md) · [Roadmap](./ROADMAP.md) · [Dashboard guide](https://github.com/xy-io/ip-manager/wiki/All-Devices)
 
 ## Screenshots
 
-> The v2.20.0 dashboard with sample devices. [View dark mode](./marketing/screenshots/dashboard-dark-v2.20.png).
+> The v2.20.0 dashboard with sample devices. [View dark mode](https://ip-manager.app/screenshots/dashboard-dark-v2.20.png).
 
-![IP Address Manager Preview](./marketing/screenshots/dashboard-v2.20.png)
+![IP Address Manager Preview](https://ip-manager.app/screenshots/dashboard-v2.20.png)
 
 ---
 
@@ -92,7 +94,7 @@ Open **Tools → Domains → Registrar settings** to connect Cloudflare with a r
 | Database | SQLite via `better-sqlite3` |
 | Excel export | SheetJS (xlsx) |
 | Web server | Nginx (reverse proxy + static files) |
-| Runtime | Node.js 20 LTS |
+| Runtime | Node.js 22 LTS |
 
 ---
 
@@ -106,7 +108,7 @@ There are two ways to run this — locally for development, or on an LXC contain
 
 Ideal for making changes or testing on your own machine.
 
-**Prerequisites:** [Node.js 18+](https://nodejs.org)
+**Prerequisites:** [Node.js 22](https://nodejs.org)
 
 ```bash
 # 1. Clone the repo
@@ -157,7 +159,7 @@ The script will:
 
 1. Update apt packages
 2. Install `git`, `curl`, `nginx`, and `arp-scan`
-3. Install Node.js 20 LTS
+3. Install Node.js 22 LTS
 4. Clone this repository to `/opt/ip-manager`
 5. Run `npm install` and `npm run build`
 6. Configure Nginx to serve the app on **port 80**
@@ -199,7 +201,13 @@ When new code is pushed to GitHub, your stored IP data is untouched by updates.
 ip-manager-update
 ```
 
-This pulls the latest code, wipes and reinstalls `node_modules` for a clean platform-native build, rebuilds the app, restarts the API service, and reloads Nginx — all in one command.
+**Upgrading from v2.21.2 or earlier?** Run `ip-manager-update` once to install this release. After it succeeds, run the same command again to apply the new checkout rules and Node 22 runtime. Keep a current backup and check each result before continuing.
+
+The updater checks for local edits, saves a rollback copy, fast-forwards the app, rebuilds dependencies and verifies the API after restart. Standard Node 20 installations get an app-specific Node 22 runtime without changing the system Node executable. See the [update guide](https://github.com/xy-io/ip-manager/wiki/Updating).
+
+### Publication files and forks
+
+The application branch contains the code, release summaries and roadmap. Full guides and the website live in the [separate GitHub Wiki repository](https://github.com/xy-io/ip-manager/wiki). The [Word roadmap](https://ip-manager.app/IP_Manager_Roadmap.docx) is published with the website. New forks inherit the current application tree. Older commits retain the previous files. Regular developer clones can fetch past versions. Use the installer for a filtered checkout.
 
 ### Local development
 
@@ -235,7 +243,7 @@ ip-manager/
 ├── postcss.config.js
 ├── package.json
 ├── install.sh                 # LXC one-line install script
-└── IP_Manager_Roadmap.docx    # Feature roadmap
+└── ROADMAP.md                # Feature roadmap
 ```
 
 ---
@@ -265,7 +273,7 @@ Exit code is `0` when everything passes and `1` on any failure, so it can gate a
 node scripts/smoke-test.cjs --build && ip-manager-update
 ```
 
-`npm test` runs the unit suite; `scripts/smoke-test.cjs` verifies a live install. The two are complementary — unit tests catch broken logic, smoke tests catch broken plumbing.
+From a developer checkout with dependencies installed, `npm test` runs the unit suite. The official release workflow also checks the pinned external documentation. See the [release checklist](https://github.com/xy-io/ip-manager/wiki/Release-Checklist). `scripts/smoke-test.cjs` verifies a live install. The two are complementary — unit tests catch broken logic, smoke tests catch broken plumbing.
 
 **Run the smoke test before and after any update** — particularly before asking anyone else to update. Comparing the two runs is the quickest way to catch a regression before it reaches a user.
 

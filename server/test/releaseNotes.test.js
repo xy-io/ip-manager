@@ -139,7 +139,7 @@ test('a missing notes file is not an error', () => {
 
 // ── Against the real file ───────────────────────────────────────────────────
 
-test('the shipped wiki file parses into real releases', () => {
+test('the shipped app notes parses into real releases', () => {
   // Guards the format drifting away from what the parser expects — the notes
   // are hand-written, so this is a genuine risk.
   const sections = parseNotes(readNotesFile());
@@ -159,5 +159,5 @@ test('the running version has release notes written for it', () => {
   const pkg = require('../../package.json');
   const versions = parseNotes(readNotesFile()).map((s) => s.version);
   assert.ok(versions.includes(pkg.version),
-    `package.json is v${pkg.version} but wiki/Whats-New.md has no entry for it — add one before releasing`);
+    `package.json is v${pkg.version} but server/release-notes.md has no entry for it — add one before releasing`);
 });

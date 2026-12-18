@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'marketing/**'
+      - '.github/publication.sha'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -19,6 +19,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.repository == 'xy-io/ip-manager'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -27,13 +28,16 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Fetch the pinned publishing revision
+        run: bash scripts/fetch-publication.sh "$RUNNER_TEMP/publication"
+
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
       - name: Upload marketing folder as Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: marketing
+          path: ${{ runner.temp }}/publication/site
           name: github-pages-${{ github.run_attempt }}
 
       # The artifact API can briefly return an empty list immediately after an upload.

@@ -22,7 +22,9 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..', '..');
-const API_DOC = path.join(ROOT, 'wiki', 'API.md');
+const publication = process.env.IP_MANAGER_PUBLISH_DIR;
+const API_DOC = publication && path.join(publication, 'API.md');
+const publicationTest = publication ? test : test.skip;
 
 // Routes behind a browser session are refused to API keys entirely. They are
 // documented as a class rather than individually, because no client can call
@@ -54,7 +56,7 @@ function allRoutes() {
 const isSessionOnly = (route) =>
   SESSION_ONLY_PREFIXES.some((prefix) => route.path.startsWith(prefix));
 
-test('every API-key-reachable route appears in the API documentation', () => {
+publicationTest('every API-key-reachable route appears in the API documentation', () => {
   const doc = fs.readFileSync(API_DOC, 'utf8');
   const undocumented = allRoutes()
     .filter((r) => !isSessionOnly(r))
@@ -65,7 +67,7 @@ test('every API-key-reachable route appears in the API documentation', () => {
     + 'a native client has no way to discover them');
 });
 
-test('every session-only prefix is named in the documentation', () => {
+publicationTest('every session-only prefix is named in the documentation', () => {
   // Not naming them means a client author tries the route and gets a 403 with
   // no explanation of why it is refused.
   const doc = fs.readFileSync(API_DOC, 'utf8');
@@ -91,7 +93,7 @@ test('the session-only list matches the one the server enforces', () => {
     'server/lib/apikeys.js and this test disagree about which routes are session-only');
 });
 
-test('every advertised capability is documented', () => {
+publicationTest('every advertised capability is documented', () => {
   // A capability flag is a promise to clients. One that appears in
   // /api/capabilities but nowhere in the documentation is a promise nobody
   // can act on.
@@ -106,7 +108,7 @@ test('every advertised capability is documented', () => {
   assert.deepEqual(missing, [], 'capability flags absent from wiki/API.md');
 });
 
-test('the documented apiVersion matches the one the server reports', () => {
+publicationTest('the documented apiVersion matches the one the server reports', () => {
   const src = fs.readFileSync(path.join(ROOT, 'server', 'index.js'), 'utf8');
   const served = (src.match(/apiVersion:\s*'([^']+)'/) || [])[1];
   assert.ok(served, 'could not find apiVersion in the server');
@@ -116,11 +118,11 @@ test('the documented apiVersion matches the one the server reports', () => {
     `the server reports apiVersion ${served}, which does not appear in wiki/API.md`);
 });
 
-test('the client handover page covers every opt-in feature', () => {
+publicationTest('the client handover page covers every opt-in feature', () => {
   // The handover exists so the native client does not have to reverse-engineer
   // the server. A feature that is off by default is the easiest to miss,
   // because a client author testing against a default install never sees it.
-  const handover = fs.readFileSync(path.join(ROOT, 'wiki', 'iOS-Client-Handover.md'), 'utf8');
+  const handover = fs.readFileSync(path.join(publication, 'iOS-Client-Handover.md'), 'utf8');
   for (const feature of ['networkWatch', 'piholeDhcp', 'mdns', 'topology', 'deviceHistory']) {
     assert.ok(handover.includes(feature), `${feature} is missing from the client handover`);
   }

@@ -14,7 +14,7 @@ REPO_URL="https://github.com/xy-io/ip-manager"
 APP_DIR="/opt/ip-manager"
 NGINX_SITE="ip-manager"
 SERVICE_NAME="ip-manager-api"
-NODE_VERSION="20"   # LTS
+NODE_VERSION="22"   # LTS
 
 # ── Colours ──────────────────────────────────────────────────
 GREEN="\033[0;32m"
@@ -38,6 +38,15 @@ echo -e "${GREEN}============================================${NC}"
 echo -e "${GREEN}   IP Address Manager — Installer${NC}"
 echo -e "${GREEN}============================================${NC}"
 echo ""
+
+# Re-running the installer must not replace an existing database, checkout or service.
+if [ -d "$APP_DIR/.git" ] && [ -f "$APP_DIR/scripts/update.sh" ]; then
+  log "Existing installation found. Using the updater."
+  exec bash "$APP_DIR/scripts/update.sh"
+fi
+if [ -e "$APP_DIR" ] && [ -n "$(ls -A "$APP_DIR")" ]; then
+  err "Existing directory is not an IP Manager installation. No files changed."
+fi
 
 # ── 1. System update ─────────────────────────────────────────
 log "Updating package lists..."
@@ -71,35 +80,32 @@ else
 fi
 
 # ── 3. Install Node.js ───────────────────────────────────────
-if command -v node &>/dev/null; then
+if [ -x /usr/bin/node ] && /usr/bin/node -e "process.exit(+process.versions.node.split('.')[0] >= 22 ? 0 : 1)"; then
   CURRENT_NODE=$(node --version)
   ok "Node.js already installed ($CURRENT_NODE) — skipping"
 else
   log "Installing Node.js $NODE_VERSION LTS..."
-  curl -fsSL https://deb.nodesource.com/setup_${NODE_VERSION}.x | bash - &>/dev/null
+  (set -o pipefail; curl -fsSL https://deb.nodesource.com/setup_${NODE_VERSION}.x | bash - &>/dev/null)
   apt-get install -y -qq nodejs
   ok "Node.js $(node --version) installed"
 fi
 
-# ── 4. Clone / update repo ───────────────────────────────────
-if [ -d "$APP_DIR/.git" ]; then
-  log "Repository already exists — pulling latest changes..."
-  git -C "$APP_DIR" pull --quiet
-  ok "Repository updated"
-else
-  log "Cloning repository from $REPO_URL..."
-  git clone --quiet "$REPO_URL" "$APP_DIR"
-  ok "Repository cloned to $APP_DIR"
-fi
+/usr/bin/node -e "process.exit(+process.versions.node.split('.')[0] >= 22 ? 0 : 1)" || err "Node 22 or newer is required"
+export PATH="/usr/bin:$PATH"
 
-# Remove marketing site — development-only, not needed on the server
-rm -rf "$APP_DIR/marketing"
+# Fetch only the current branch and materialise the deployment files.
+log "Fetching IP Manager..."
+git clone --quiet --single-branch --filter=blob:none --no-checkout "$REPO_URL" "$APP_DIR"
+git -C "$APP_DIR" show HEAD:scripts/deployment.paths | git -C "$APP_DIR" sparse-checkout set --no-cone --stdin
+git -C "$APP_DIR" checkout --quiet
+[ -s "$APP_DIR/server/index.js" ] && [ -s "$APP_DIR/scripts/update.sh" ] || err "Incomplete checkout"
+ok "Application checkout ready"
 
 # ── 5. Install frontend npm packages & build ─────────────────
 log "Installing frontend npm packages..."
 cd "$APP_DIR"
 rm -rf node_modules package-lock.json
-npm install 2>&1 | grep -E "error|warn|ERR" || true
+npm install --no-audit --no-fund
 ok "Frontend packages installed"
 
 log "Building React app (this may take a moment)..."
@@ -113,7 +119,8 @@ ok "App built — output in $APP_DIR/dist"
 # ── 6. Install API server packages ───────────────────────────
 log "Installing API server packages (Express + better-sqlite3)..."
 cd "$APP_DIR/server"
-npm install 2>&1 | grep -E "error|warn|ERR" || true
+npm install --no-audit --no-fund
+node -e "require('better-sqlite3')(':memory:').close()" || err "SQLite startup check failed"
 ok "API server packages installed"
 
 # ── 6a. Set permissions so the service can write the database and credentials ─

@@ -29,7 +29,13 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
+
+      - name: Fetch external release documentation
+        if: github.repository == 'xy-io/ip-manager'
+        run: |
+          bash scripts/fetch-publication.sh "$RUNNER_TEMP/publication"
+          echo "IP_MANAGER_PUBLISH_DIR=$RUNNER_TEMP/publication" >> "$GITHUB_ENV"
 
       - name: Verify release
         run: |
@@ -40,6 +46,8 @@ jobs:
           npm run check:modals
           npm run build
           bash -n scripts/update.sh
+          bash -n scripts/fetch-publication.sh
+          bash scripts/test-deployment.sh
 
       - name: Read version from package.json
         id: version

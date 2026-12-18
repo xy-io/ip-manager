@@ -49,6 +49,31 @@ if [ "$EUID" -ne 0 ]; then
   echo -e "${R}[ERROR]${N} Run as root: sudo bash $0"; exit 1
 fi
 
+exec 9>/run/lock/ip-manager-update.lock
+flock -n 9 || { fail_out "An update is already running"; exit 1; }
+cd "$APP_DIR" || exit 1
+ROLLBACK_HASH=$(git rev-parse HEAD) || exit 1
+# Do not discard staged, unstaged or hidden edits, even in excluded paths.
+if ! git diff --quiet || ! git diff --cached --quiet || git ls-files --error-unmatch server/credentials.env >/dev/null 2>&1; then
+  fail_out "Local changes detected. Preserve them before updating."
+  exit 1
+fi
+# Leave custom sparse checkouts alone. The installation owns only its own patterns.
+SPARSE=$(git rev-parse --git-path info/sparse-checkout)
+if [ "$(git config --bool core.sparseCheckout)" = true ] && ! cmp -s "$SPARSE" scripts/deployment.paths; then
+  fail_out "Custom sparse checkout detected. No files changed."
+  exit 1
+fi
+# Git can remove ignored files in directories it stops tracking. Refuse to
+# sparsify if those directories contain anything outside the tracked release.
+if [ -n "$(git ls-files --others -- .github server/test | head -1)" ]; then
+  fail_out "Local files under .github or server/test. Move them to safety before updating."
+  exit 1
+fi
+CREDS_FILE="$APP_DIR/server/credentials.env"
+CREDS_BACKUP=""
+if [ -f "$CREDS_FILE" ]; then CREDS_BACKUP=$(cat "$CREDS_FILE") || exit 1; fi
+
 # ── Ensure rclone is installed (silent — new dependency as of v1.26) ──────────
 if ! command -v rclone &>/dev/null; then
   [ "$API_MODE" = true ] && echo "LOG:Installing rclone (new dependency)…" \
@@ -88,38 +113,12 @@ if [ -f "$NGINX_CONF" ] && grep -q "proxy_read_timeout 30s" "$NGINX_CONF" 2>/dev
   nginx -t -q 2>/dev/null && systemctl reload nginx || true
 fi
 
-# ── Protect credentials.env across git pull ───────────────────────────────────
-# credentials.env must never be lost during an update:
-#  - v1.29.0 removed it from git tracking; older installs still have it tracked
-#    so git pull would abort ("local changes would be overwritten").
-#  - Even on up-to-date installs, git pull can delete the file if an ancestor
-#    commit had it tracked and a later commit removed it — wiping live creds.
-# Fix: stash a copy before pulling, restore it afterwards if missing/changed.
-CREDS_FILE="$APP_DIR/server/credentials.env"
-CREDS_BACKUP=""
-if [ -f "$CREDS_FILE" ]; then
-  CREDS_BACKUP=$(cat "$CREDS_FILE")
-fi
-# Untrack if still in git index (one-time migration for pre-v1.29.0 installs)
-if git -C "$APP_DIR" ls-files --error-unmatch server/credentials.env &>/dev/null 2>&1; then
-  [ "$API_MODE" = true ] && echo "LOG:Untracking credentials.env from git (one-time migration)…" \
-                         || log "Untracking credentials.env from git…"
-  git -C "$APP_DIR" rm --cached server/credentials.env 2>/dev/null || true
-  grep -qxF 'server/credentials.env' "$APP_DIR/.gitignore" 2>/dev/null || \
-    echo 'server/credentials.env' >> "$APP_DIR/.gitignore"
-fi
-
-# ── Save rollback point ───────────────────────────────────────
-exec 9>/run/lock/ip-manager-update.lock
-flock -n 9 || { fail_out "An update is already running"; exit 1; }
-ROLLBACK_HASH=$(git -C "$APP_DIR" rev-parse HEAD) || exit 1
-# The installer removes marketing assets from existing deployments.
-if ! git -C "$APP_DIR" diff --quiet HEAD -- . ':(exclude)marketing/**'; then
-  fail_out "Local changes detected. Preserve them before updating."
-  exit 1
-fi
 BACKUP=$(mktemp -d "$APP_DIR/.rollback.XXXXXXXX") || exit 1
 ERROR_LOG=""
+NODE_DIR="$APP_DIR/.runtime-node22"
+NODE_OVERRIDE="/etc/systemd/system/${SERVICE}.service.d/22-ip-manager-runtime.conf"
+ADDED_OVERRIDE=false
+PRIVATE_NODE=false
 artifacts=(dist node_modules package-lock.json server/node_modules server/package-lock.json)
 mkdir -p "$BACKUP/server" || exit 1
 for artifact in "${artifacts[@]}"; do
@@ -144,6 +143,10 @@ restart_and_check() {
 }
 
 restore_release() {
+  if [ "$ADDED_OVERRIDE" = true ]; then
+    rm -f "$NODE_OVERRIDE" || return 1
+    systemctl daemon-reload || return 1
+  fi
   git -C "$APP_DIR" reset --keep "$ROLLBACK_HASH" || return 1
   for artifact in "${artifacts[@]}"; do
     rm -rf "$APP_DIR/$artifact" || return 1
@@ -170,8 +173,8 @@ rollback() {
 
 # ── Step 1: git pull ──────────────────────────────────────────
 step "Fetching latest code"
-PULL_OUT=$(git -C "$APP_DIR" pull --ff-only 2>&1); PULL_EXIT=$?
-log "$PULL_OUT"
+PULL_OUT=$(git -C "$APP_DIR" pull --quiet --ff-only 2>&1); PULL_EXIT=$?
+[ $PULL_EXIT -eq 0 ] || log "$PULL_OUT"
 if [ $PULL_EXIT -ne 0 ]; then
   fail_out "git pull failed"; ERROR_LOG="git pull failed:\n$PULL_OUT\n"
   write_result "failed" "git pull failed" "$ERROR_LOG"
@@ -188,31 +191,43 @@ if [ -n "$CREDS_BACKUP" ] && [ ! -f "$CREDS_FILE" ]; then
   printf '%s' "$CREDS_BACKUP" > "$CREDS_FILE"
   chmod 600 "$CREDS_FILE"
 fi
+log "Revision ${ROLLBACK_HASH:0:8} → $(git rev-parse --short=8 HEAD)"
 succeed "Code updated"
 
-# ── Refresh system wrapper (/usr/local/bin/ip-manager-update) ─────────────────
-# Re-write the wrapper from install.sh so it stays current on every update.
-# This is what protects credentials.env for all future updates — including on
-# installs that predate this mechanism and have only the old thin wrapper.
-WRAPPER_SRC=$(grep -A50 "cat > /usr/local/bin/ip-manager-update <<'WRAPPER'" \
-  "$APP_DIR/install.sh" 2>/dev/null | tail -n +2 | sed "/^WRAPPER$/q" | head -n -1)
-if [ -n "$WRAPPER_SRC" ]; then
-  printf '#!/bin/bash\n%s\n' "$WRAPPER_SRC" > /usr/local/bin/ip-manager-update
-  chmod +x /usr/local/bin/ip-manager-update
-  [ "$API_MODE" = true ] && echo "LOG:System wrapper updated." \
-                         || log "System wrapper updated"
-fi
-
 # ── Step 2: npm install (frontend) ────────────────────────────
-step "Installing frontend dependencies"
-cd "$APP_DIR"
+step "Preparing runtime and dependencies"
+# Keep the original system Node and its service intact until the new build
+# and native modules have passed. The private runtime is reusable on retry.
+if [ -f "$NODE_OVERRIDE" ] || ! /usr/bin/node -e "process.exit(+process.versions.node.split('.')[0] >= 22 ? 0 : 1)"; then
+  PRIVATE_NODE=true
+  if ! grep -qx 'ExecStart=/usr/bin/node index.js' "$SERVICE_FILE"; then
+    rollback "Custom service detected. Check the Node runtime before updating."
+  fi
+  if [ ! -e "$NODE_DIR" ]; then
+    log "Installing a private Node 22 runtime for IP Manager"
+    STAGE=$(mktemp -d "$APP_DIR/.node-stage.XXXXXXXX") || rollback "Cannot stage Node 22"
+    if ! npm install --prefix "$STAGE" --no-audit --no-fund node@22.24.0 npm@10.9.11 >"$BACKUP/node-install.log" 2>&1; then
+      ERROR_LOG=$(tail -20 "$BACKUP/node-install.log")
+      rm -rf "$STAGE"
+      rollback "Node 22 installation failed"
+    fi
+    mv "$STAGE" "$NODE_DIR" || rollback "Cannot activate Node 22"
+  fi
+  export PATH="$NODE_DIR/node_modules/.bin:$PATH"
+  [ -x "$NODE_DIR/node_modules/.bin/node" ] && [ -x "$NODE_DIR/node_modules/.bin/npm" ] || rollback "Incomplete private runtime"
+else
+  export PATH="/usr/bin:$PATH"
+fi
+node -e "process.exit(+process.versions.node.split('.')[0] >= 22 ? 0 : 1)" || rollback "Node 22 or newer required"
+log "Runtime $(node -v)"
+cd "$APP_DIR" || rollback "Missing installation directory"
 # Remove node_modules and package-lock.json before installing.
 # This ensures platform-specific optional packages (e.g. rollup native
 # binaries) are resolved for the current OS/arch rather than whatever
 # platform generated the committed lockfile.
-rm -rf node_modules package-lock.json
-NPM_OUT=$(npm install 2>&1); NPM_EXIT=$?
-log "$(echo "$NPM_OUT" | tail -3)"
+rm -rf node_modules package-lock.json || rollback "Cannot prepare frontend dependencies"
+NPM_OUT=$(npm install --no-audit --no-fund 2>&1); NPM_EXIT=$?
+[ $NPM_EXIT -eq 0 ] || log "$(echo "$NPM_OUT" | tail -8)"
 if [ $NPM_EXIT -ne 0 ]; then
   fail_out "npm install failed"; ERROR_LOG="npm install failed:\n$NPM_OUT\n"
   rollback "npm install failed"
@@ -227,16 +242,32 @@ if [ $BUILD_EXIT -ne 0 ]; then
   fail_out "Build failed"; ERROR_LOG="Build failed:\n$BUILD_OUT\n"
   rollback "Build failed"
 fi
+[ -s "$APP_DIR/dist/index.html" ] && [ -d "$APP_DIR/dist/assets" ] || rollback "Incomplete frontend build"
 succeed "App built"
 
 # ── Step 4: npm install (server) ──────────────────────────────
 step "Updating server packages"
-cd "$APP_DIR/server"
-SRV_OUT=$(npm install 2>&1); SRV_EXIT=$?
-log "$(echo "$SRV_OUT" | tail -3)"
+cd "$APP_DIR/server" || rollback "Missing server directory"
+# The old native binding may be compiled for a different Node ABI.
+rm -rf node_modules package-lock.json || rollback "Could not prepare server dependencies"
+SRV_OUT=$(npm install --no-audit --no-fund 2>&1); SRV_EXIT=$?
+[ $SRV_EXIT -eq 0 ] || log "$(echo "$SRV_OUT" | tail -8)"
 if [ $SRV_EXIT -ne 0 ]; then
   fail_out "Server npm install failed"; ERROR_LOG="Server npm install failed:\n$SRV_OUT\n"
   rollback "Server npm install failed"
+fi
+node -e "require('better-sqlite3')(':memory:').close()" || rollback "SQLite startup check failed"
+cd "$APP_DIR" || rollback "Missing installation directory"
+if [ "$PRIVATE_NODE" = true ]; then
+  printf '[Service]\nExecStart=\nExecStart=%s/node_modules/.bin/node index.js\n' "$NODE_DIR" > "$BACKUP/runtime.conf" || rollback "Cannot stage service runtime"
+  if [ -e "$NODE_OVERRIDE" ]; then
+    cmp -s "$BACKUP/runtime.conf" "$NODE_OVERRIDE" || rollback "Custom service override detected"
+  else
+    mkdir -p "$(dirname "$NODE_OVERRIDE")" || rollback "Cannot create service override directory"
+    ADDED_OVERRIDE=true
+    install -m 644 "$BACKUP/runtime.conf" "$NODE_OVERRIDE" || rollback "Cannot activate service runtime"
+    systemctl daemon-reload || rollback "Cannot reload service definition"
+  fi
 fi
 succeed "Server packages ready"
 
@@ -245,8 +276,28 @@ step "Restarting service"
 [ "$API_MODE" = true ] && echo "RESTARTING:Service restarting — reconnecting shortly…" \
                        || echo -e "${B}Restarting ${SERVICE}…${N}"
 restart_and_check || rollback "Updated service did not start"
+# Only trim a verified release. Never delete directories by name.
+if ! git sparse-checkout set --no-cone --stdin < scripts/deployment.paths; then
+  fail_out "Application is running but checkout cleanup failed. Check local files."
+  write_result "failed" "Application updated. Checkout cleanup needs attention." ""
+  rm -rf "$BACKUP"
+  exit 1
+fi
+# ── Refresh system wrapper (/usr/local/bin/ip-manager-update) ─────────────────
+# Re-write the wrapper from install.sh so it stays current on every update.
+# This is what protects credentials.env for all future updates — including on
+# installs that predate this mechanism and have only the old thin wrapper.
+WRAPPER_SRC=$(awk '/^cat > .*ip-manager-update <<.*WRAPPER/ {inside=1;next} /^WRAPPER$/ {exit} inside {print}' "$APP_DIR/install.sh")
+if [ -n "$WRAPPER_SRC" ]; then
+  printf '%s\n' "$WRAPPER_SRC" > /usr/local/bin/ip-manager-update
+  chmod +x /usr/local/bin/ip-manager-update
+  [ "$API_MODE" = true ] && echo "LOG:System wrapper updated." \
+                         || log "System wrapper updated"
+fi
+
 write_result "success" "Update complete" ""
 rm -rf "$BACKUP"
 succeed "Service restarted"
 
 [ "$API_MODE" = false ] && echo -e "\n${G}Update complete!${N}\n"
+exit 0

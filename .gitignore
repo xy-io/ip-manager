@@ -35,3 +35,10 @@ package-lock.json
 /wiki/Untitled
 .render-check/
 server/*.registrar-key
+/.runtime-node22/
+/.node-stage.*/
+/.rollback.*/
+/server/*.db
+/server/*.db-*
+/server/rclone.conf
+/server/.update-result.json

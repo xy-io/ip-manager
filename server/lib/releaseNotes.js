@@ -1,25 +1,12 @@
-// ============================================================
-//  Release notes for the "what's new" dialog
-//
-//  The content comes from wiki/Whats-New.md, which is already written in
-//  user-facing language and already updated with every release. Writing a
-//  second, shorter set of notes for a popup would guarantee the two drift
-//  apart, and the one people see would be the one nobody remembered to update.
-//
-//  The CHANGELOG is deliberately NOT the source: it is written for someone
-//  deciding whether a bug affects them, full of parser internals and session
-//  semantics. Correct, and the wrong register for a dialog that interrupts you.
-// ============================================================
-
+// Short release summaries for the offline What's New dialog.
+// The full history and publication guides live outside the installed runtime.
 'use strict';
 
 const fs = require('fs');
 const path = require('path');
 
-// The wiki ships with the repository, so this resolves on a real install.
-// '..' twice because this module lives in server/lib/.
 const NOTES_FILE = process.env.RELEASE_NOTES_FILE
-  || path.join(__dirname, '..', '..', 'wiki', 'Whats-New.md');
+  || path.join(__dirname, '..', 'release-notes.md');
 
 // A dialog is not a changelog. Past these limits it stops being a summary.
 const MAX_VERSIONS = 3;

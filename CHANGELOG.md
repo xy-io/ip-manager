@@ -6,6 +6,18 @@ The current version's release notes are always shown in [README.md](./README.md)
 
 ---
 
+## v2.21.3
+
+New installations fetch only the application and its build files. The full wiki and marketing website now live outside the app repository. The changelog and recent What’s New summaries remain available locally.
+
+**Upgrading from v2.21.2 or earlier?** Run `ip-manager-update` once to install this release. After it succeeds, run the same command again to apply the new checkout rules and Node 22 runtime. Keep a current backup and check each result before continuing.
+
+The updater uses a quiet fast-forward and verifies the native SQLite module before restart. Standard installations on Node 20 use a private Node 22 runtime on the second pass. New installs use Node 22. Spreadsheet imports and exports now load only the required exports from SheetJS.
+
+The public `apiVersion` remains 1.2. Domain IDs, registrar credentials, API routes and iOS response formats are unchanged.
+
+---
+
 ## v2.21.2
 
 Open **Tools → Domains → Registrar settings** to connect Amazon Route 53 Domains, Namecheap or Porkbun alongside Cloudflare. Each connection has its own daily sync, import review and automatic import setting. Existing Cloudflare links stay in place. Manual tracking uses free public registry lookups without an account.
@@ -109,11 +121,11 @@ The logic moved to `shared/common.js` so it can be tested without a DOM. 5 new u
 
 - **`server/api-manifest.json`** records every route, capability flag and the served `apiVersion`. A test compares the live surface against it, so adding, removing or renaming anything fails the build until accepted with `npm run api:accept` — which is the moment the author is prompted to update the reference, the handover and the CHANGELOG.
 - **A CHANGELOG entry must state its API impact** — either describe the endpoints, or say "No API change." Silence now fails. That converts a silent omission into a deliberate statement, which is as far as automation can go.
-- **[Release Checklist](wiki/Release-Checklist.md)** records the three questions a test cannot answer, with this release as the worked example of the one that gets missed.
+- **[Release Checklist](https://github.com/xy-io/ip-manager/wiki/Release-Checklist)** records the three questions a test cannot answer, with this release as the worked example of the one that gets missed.
 
 Both new guards were validated by breaking what they protect: adding a route without updating the manifest, and stripping the API-impact statement from this entry. Each fails immediately.
 
-**No API change.** This release touched no server file — it filters data already exposed by `/api/ping-status`, and the documentation check confirms nothing drifted. The placeholder trap is recorded in the [client handover](wiki/iOS-Client-Handover.md) instead, since a native client building the same filter would hit it too.
+**No API change.** This release touched no server file — it filters data already exposed by `/api/ping-status`, and the documentation check confirms nothing drifted. The placeholder trap is recorded in the [client handover](https://github.com/xy-io/ip-manager/wiki/iOS-Client-Handover) instead, since a native client building the same filter would hit it too.
 
 ---
 

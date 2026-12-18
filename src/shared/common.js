@@ -11,11 +11,11 @@ import { useRef, useEffect } from 'react';
 let xlsxPromise = null;
 
 export const loadXLSX = () => {
-  if (!xlsxPromise) xlsxPromise = import('xlsx');
+  if (!xlsxPromise) xlsxPromise = import('./spreadsheet');
   return xlsxPromise;
 };
 
-export const APP_VERSION = 'v2.21.2';
+export const APP_VERSION = 'v2.21.3';
 
 // Default network configuration (overridden by Settings modal / localStorage)
 

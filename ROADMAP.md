@@ -1,10 +1,10 @@
 # IP Address Manager roadmap
 
-**Current release [v2.21.2](https://github.com/xy-io/ip-manager/releases/tag/v2.21.2)** · Updated 18 December 2026
+**Current release [v2.21.3](https://github.com/xy-io/ip-manager/releases/tag/v2.21.3)** · Updated 18 December 2026
 
-Open **Tools → Domains → Registrar settings** to connect Amazon Route 53 Domains, Namecheap or Porkbun alongside Cloudflare. Each connection has its own daily sync, import review and automatic import setting. Existing Cloudflare links stay in place. Manual tracking uses free public registry lookups without an account.
+New installations fetch only the application and its build files. The full wiki and marketing website now live outside the app repository. The changelog and recent What’s New summaries remain available locally.
 
-The [Domain Tracker guide](./wiki/Domain-Tracker.md) covers all four providers. This release supports one connection per registrar. Additional providers and multiple accounts at the same registrar remain open for feedback.
+See the [two-step upgrade instructions](https://github.com/xy-io/ip-manager/wiki/Updating) and the [Word roadmap](https://ip-manager.app/IP_Manager_Roadmap.docx). Four optional registrars remain supported. Multiple accounts per provider remain under consideration.
 
 ## Proposed releases
 
@@ -17,7 +17,7 @@ Targets may change. No release dates are set.
 
 ### v2.22.0 — Optional Network Watch alerts
 
-[Network Watch](./wiki/Network-Watch.md) has recorded device history since v2.11.0. Adding a discovered device to inventory shipped in v2.15.0. The next step is to let users decide which changes warrant a notification.
+[Network Watch](https://github.com/xy-io/ip-manager/wiki/Network-Watch) has recorded device history since v2.11.0. Adding a discovered device to inventory shipped in v2.15.0. The next step is to let users decide which changes warrant a notification.
 
 - Keep new alerts off by default. Let users mark trusted devices and opt into new-device notices.
 - Set expectations per device — always on, intermittent or ignored. Respect maintenance mode and allow a configurable number of consecutive failed checks before alerting.
@@ -32,7 +32,7 @@ Targets may change. No release dates are set.
 
 - Extend component rendering tests before extracting more of the entry list, editor and settings from the main frontend. Preserve the current card layout and information.
 - Profile large inventories during status updates. Test memoised rows first and consider list virtualisation if scrolling remains slow.
-- Follow the [release checklist](./wiki/Release-Checklist.md) and check existing iOS clients can still read, edit and save entries, including when a web edit overlaps.
+- Follow the [release checklist](https://github.com/xy-io/ip-manager/wiki/Release-Checklist) and check existing iOS clients can still read, edit and save entries, including when a web edit overlaps.
 
 ## Longer-term priorities
 
@@ -46,7 +46,7 @@ Targets may change. No release dates are set.
 
 ### iOS coordination
 
-The native app is developed separately. The [iOS compatibility guide](./wiki/iOS-Client-Handover.md) covers the current server interface. Two ideas need agreement with the app team before scheduling work.
+The native app is developed separately. The [iOS compatibility guide](https://github.com/xy-io/ip-manager/wiki/iOS-Client-Handover) covers the current server interface. Two ideas need agreement with the app team before scheduling work.
 
 - **Apple push notifications** would require device registration and removal, delivery preferences and a shared notification format.
 - **Siri shortcuts** could use server endpoints for name search, combined device status and the next available IP address.
@@ -57,11 +57,12 @@ See the [changelog](./CHANGELOG.md) for full release notes.
 
 | Version | Feature |
 |---------|---------|
+| v2.21.3 | Separate publishing sources, sparse server checkout, Node 22 and smaller spreadsheet download |
 | v2.21.2 | Route 53 Domains, Namecheap, Porkbun, independent sync controls and clearer public lookups |
 | v2.21.1 | Confirmed linking and unlinking, registrar counts, guided setup and public lookup fallback |
 | v2.21.0 | Optional Cloudflare Registrar, selective or automatic import and independent manual tracking |
 | v2.20.0 | Dashboard themes, attention panel, saved views, favourite addresses, recent edits, timed maintenance, discovery snapshots and source filters |
-| v2.19.0 | [All devices](./wiki/All-Devices.md), dashboard status filters, remembered layout and filters, bulk tag removal |
+| v2.19.0 | [All devices](https://github.com/xy-io/ip-manager/wiki/All-Devices), dashboard status filters, remembered layout and filters, bulk tag removal |
 | v2.18.1 | Safer saves across web and iOS |
 | v2.18.0 | Maintenance flag: deliberately-offline hosts excluded from counts and alerts |
 | v2.17.0 | Offline filter on the main list, with a live count |
