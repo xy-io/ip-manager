@@ -1,0 +1,105 @@
+.discovery .discLine,
+.discovery .discStat {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 15px 0;
+  border-bottom: 1px solid var(--edge);
+}
+.discovery .discStat {
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  padding: 16px;
+  min-width: 0;
+}
+.discovery .discStat h2 {
+  font-size: 25px;
+  line-height: 1.1;
+}
+.discovery .discIcon {
+  display: flex;
+  padding: 10px;
+  border-radius: 11px;
+  color: var(--accent);
+  background: var(--ab);
+}
+.discovery .discLine:last-child {
+  border: 0;
+}
+.discovery .discText {
+  flex: 1;
+  min-width: 100px;
+  overflow-wrap: anywhere;
+}
+.discovery .discText .hint {
+  font-size: 13px;
+}
+.discovery .discToggle {
+  border-radius: 22px;
+  background: #798da8;
+  width: 42px;
+  padding: 3px;
+  display: flex;
+}
+.discovery .discToggle i {
+  height: 18px;
+  width: 18px;
+  background: white;
+  border-radius: 50%;
+}
+.discovery .discToggle[aria-checked='true'] {
+  background: #008775;
+  justify-content: flex-end;
+}
+.discovery .discList {
+  max-height: 345px;
+  overflow: auto;
+}
+.discovery .discChart {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 95px;
+  margin: 20px 0 6px;
+}
+.discovery .discChart i {
+  flex: 1;
+  max-width: 26px;
+  border-radius: 5px 5px 2px 2px;
+}
+.discovery summary {
+  cursor: pointer;
+  font-weight: 600;
+  margin: 12px 0;
+}
+.discovery details p {
+  margin-top: 10px;
+  color: var(--dim);
+}
+.discovery input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  accent-color: #455ada;
+}
+.discovery .fl.wrap,
+.discovery .bt.wrap {
+  gap: 8px;
+}
+@media (max-width: 600px) {
+  .discovery .discStat {
+    padding: 10px;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .discovery .discIcon {
+    padding: 5px;
+  }
+  .discovery .discLine {
+    gap: 7px;
+  }
+  .discovery .chip {
+    white-space: normal;
+  }
+}

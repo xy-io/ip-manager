@@ -364,7 +364,7 @@ function provider(s, b) {
   s.revision++;
   return providerView(row);
 }
-async function send(p, text, urgent) {
+async function send(p, text, urgent, category = 'Monitoring') {
   let ok = false;
   try {
     await deliver(JSON.parse(open(keyFile, 'monitor:' + p.kind, p.data)), text, urgent);
@@ -374,6 +374,7 @@ async function send(p, text, urgent) {
     current = s.providers.find((x) => x.kind === p.kind && x.data === p.data);
   if (current) {
     current.lastResult = { ok, at: iso() };
+    dbSet('delivery_log', [{...current.lastResult,kind:p.kind,category},...(dbGet('delivery_log')||[])].slice(0,100));
     save(s);
   }
   return ok;

@@ -1,4 +1,5 @@
-import Workspace from '../Workspace';
+import {rememberSection} from '../shared/navigation';
+import Workspace,{useDraftWarning} from '../Workspace';
 import React, { useState, useEffect } from 'react';
 import {
   Globe,
@@ -114,7 +115,7 @@ const groups = [
   ['Over 60 days', (d) => d > 60],
 ];
 
-export default function DomainsView({ onClose, dark, toggle, initialSettings = false }) {
+export default function DomainsView({ backLabel,onClose, dark, toggle, initialSettings = false }) {
   const [settings, page] = useState(initialSettings),
     [rows, update] = useState([]),
     [accounts, setAccounts] = useState({}),
@@ -131,6 +132,7 @@ export default function DomainsView({ onClose, dark, toggle, initialSettings = f
     show(null);
     warn('');
   }, []);
+  useDraftWarning(!!dialog);
   const ref = useModalA11y(dialog ? close : onClose);
   const cfg = accounts[provider] || {};
   const info = registrars[provider];
@@ -229,11 +231,13 @@ export default function DomainsView({ onClose, dark, toggle, initialSettings = f
           active={settings ? 'registrars' : 'tracker'}
           select={(id) => {
             if (busy) return false;
+            rememberSection(id);
             page(id === 'registrars');
             ref.current?.scrollTo(0, 0);
           }}
-          onClose={onClose}
-          closeLabel="Close Domain Tracker"
+          backLabel={backLabel || (settings?'Back to Domain Tracker':undefined)}
+          onClose={settings&&!backLabel?()=>{rememberSection('tracker');page(false)}:onClose}
+          closeLabel={backLabel || (settings?'Back to Domain Tracker':'Close Domain Tracker')}
           dark={dark}
           toggle={toggle}
           sections={[
@@ -634,6 +638,7 @@ export default function DomainsView({ onClose, dark, toggle, initialSettings = f
                       () => request('/api/domains', 'POST', { domain }),
                       () => {
                         reset();
+                        rememberSection('tracker');
                         page(false);
                       },
                     );
@@ -747,6 +752,7 @@ export default function DomainsView({ onClose, dark, toggle, initialSettings = f
                     onClick={() =>
                       command('import', { domains: checked }, () => {
                         reset();
+                        rememberSection('tracker');
                         page(false);
                       })
                     }

@@ -1,3 +1,5 @@
+import {Diagnostics} from './Discovery';
+import {rememberSection} from '../shared/navigation';
 import Workspace, { confirmLeave, useDraftWarning } from '../Workspace';
 import React, { useState, useEffect, useRef } from 'react';
 import {
@@ -466,13 +468,13 @@ function Provider({ s, run, mark }) {
   return (
     <div className="pile">
       <Tabs
-        opts={['Destinations', 'Application events']}
+        opts={['Destinations', 'Application events', 'Discovery & delivery']}
         v={tab}
         set={(x) => {
           if (x !== tab && confirmLeave(dirty)) go(x);
         }}
       />
-      {tab === 'Application events' ? (
+      {tab==='Discovery & delivery'? <Diagnostics mark={changed}/> : tab === 'Application events' ? (
         <Events {...{ data, run, reload, changed }} />
       ) : (
         <Destination {...{ data, s, run, reload, changed }} />
@@ -1070,6 +1072,7 @@ function MonitoringContent({
   dark,
   toggle,
   initialPage = 0,
+  backLabel,open: openWorkspace,
   container: ref,
   embedded,
   dirty,
@@ -1080,6 +1083,14 @@ function MonitoringContent({
     [error, fail] = useState(''),
     [message, notify] = useState(''),
     [busy, wait] = useState(false);
+  const [trust, setTrust] = useState({});
+  useEffect(()=>{
+    let active=true;
+    if(!embedded && page===1) api('/review','GET',undefined,'/api/discovery').then(x=>{
+      if(active)setTrust(Object.fromEntries(x.devices.map(d=>[d.id,d.status])));
+    }).catch(()=>{});
+    return ()=>{active=false};
+  },[page,embedded]);
   const [deviceID, pick] = useState(''),
     [serviceID, selectService] = useState(''),
     [incidentID, focus] = useState('');
@@ -1136,6 +1147,7 @@ function MonitoringContent({
     if (i === 9) return onClose();
     notify('');
     fail('');
+    if(!embedded) rememberSection(i);
     show(i);
     ref.current?.scrollTo(0, 0);
   };
@@ -1169,6 +1181,7 @@ function MonitoringContent({
     );
     go(3);
   };
+  useEffect(()=>{if(page===3&&!draft&&d)editor()},[page,d?.id]);
   const nav = (i) => (i === 2 && d ? device(d) : i === 3 ? editor() : go(i));
   function field(k, num = false) {
     return { v: draft[k], set: (x) => edit({ ...draft, [k]: num ? Number(x) : x }) };
@@ -1220,13 +1233,13 @@ function MonitoringContent({
     </div>
   );
   const alerts = services.filter((x) => x.state === 'down');
-  const warning = devices.filter((x) => !x.policy.trusted);
+
   const found = devices.filter(
     (x) =>
       (x.name + ' ' + x.ip).toLowerCase().includes(q.toLowerCase()) &&
       (filter === 'All' ||
         (filter === 'Attention' && alerts.some((a) => a.deviceID === x.id)) ||
-        (filter === 'Untrusted' && !x.policy.trusted) ||
+        (filter === 'Not approved' && (trust[x.id] ? trust[x.id]!=='Trusted' : !x.policy.trusted)) ||
         filter.toLowerCase() === x.policy.profile),
   );
   const p = policy || d?.policy;
@@ -1262,10 +1275,8 @@ function MonitoringContent({
               <P l="Needs attention" r={<Chip c={open.length ? 'bad' : 'good'}>{open.length} open</Chip>}>
                 {open.slice(0, 4).map(issue)}
                 {!open.length && <div className="notice good">No open incidents</div>}
-                {row(Shield, 'Review device trust', warning.length + ' untrusted', () => {
-                  filterBy('Untrusted');
-                  go(1);
-                })}
+                {row(Shield,'Review device trust','Known, new and changed identities',()=>openWorkspace('discovery','review',true))}
+                {row(Activity,'Dependencies','Trace impact and preview outages',()=>openWorkspace('discovery','dependencies',true))}
                 {row(Bell, 'Notification settings', s.providers.length + ' destinations', () => go(5))}
               </P>
             </div>
@@ -1286,7 +1297,7 @@ function MonitoringContent({
           <section className="sheet">
             <div className="sheethead bt wrap">
               <Tabs
-                opts={['All', 'Attention', 'Untrusted', 'Intermittent', 'Ignore']}
+                opts={['All', 'Attention', 'Not approved', 'Intermittent', 'Ignore']}
                 v={filter}
                 set={filterBy}
               />
@@ -1335,7 +1346,7 @@ function MonitoringContent({
                           )}
                         </td>
                         <td>{x.policy.profile}</td>
-                        <td>{x.policy.trusted ? 'Trusted' : 'Review'}</td>
+                        <td>{trust[x.id] || (x.policy.trusted ? 'Trusted' : 'Known')}</td>
                         <td>{a.length}</td>
                         <td>{date(last)}</td>
                         <td>
@@ -1742,10 +1753,12 @@ function MonitoringContent({
   return (
     <Workspace
       title="Monitoring"
-      sections={sections}
+      backLabel={backLabel}
+      sections={[...sections,{id:'review',group:'Discovery',label:'Device trust',icon:Shield},{id:'dependencies',group:'Discovery',label:'Dependencies',icon:Activity}]}
       active={page}
       select={(i) => {
         if (i !== 9 && !confirmLeave(dirty)) return false;
+        if(typeof i==='string')return openWorkspace('discovery',i,true);
         nav(i);
       }}
       onClose={onClose}

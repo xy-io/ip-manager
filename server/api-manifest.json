@@ -1,5 +1,5 @@
 {
-  "apiVersion": "1.3",
+  "apiVersion": "1.4",
   "routes": [
     "DELETE /api/audit-log",
     "DELETE /api/domains/:id",
@@ -20,6 +20,7 @@
     "GET /api/capabilities",
     "GET /api/changelog",
     "GET /api/config",
+    "GET /api/discovery/review",
     "GET /api/dns-config",
     "GET /api/dns-status",
     "GET /api/domains",
@@ -79,6 +80,7 @@
     "POST /api/backup/configure-remote",
     "POST /api/backup/run",
     "POST /api/backup/test",
+    "POST /api/discovery/review",
     "POST /api/dns-config",
     "POST /api/domains",
     "POST /api/domains/:id/refresh",
@@ -111,6 +113,7 @@
     "POST /api/whats-new/reset",
     "POST /api/whats-new/seen",
     "PUT /api/config",
+    "PUT /api/discovery/rules",
     "PUT /api/ips",
     "PUT /api/monitoring/page",
     "PUT /api/monitoring/providers",
@@ -123,6 +126,7 @@
     "arpPresence: true",
     "arpScan: true",
     "deviceHistory: true",
+    "discoveryReview: true",
     "dns: true",
     "domainWrite: true",
     "domains: true",

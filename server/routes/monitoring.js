@@ -106,13 +106,21 @@ function review(s, list) {
   });
 }
 function mount(app) {
+  const reviewQueue = require('../lib/discovery');
+  app.get('/api/discovery/review', route(req => reviewQueue.snapshot(!req.apiKey)));
+  app.post('/api/discovery/review', route((req,s,b) => reviewQueue.decide(b)));
+  app.put('/api/discovery/rules', route((req,s,b) => reviewQueue.rules(b),true));
   app.get(
     '/api/monitoring/snapshot',
     route((req, s) => M.snapshot(s, !req.apiKey)),
   );
   app.patch(
     '/api/monitoring/devices/:id/policy',
-    write((req, s, b) => M.configure(s, req.params.id, b), false),
+    write((req, s, b) => {
+      const result = M.configure(s, req.params.id, b);
+      reviewQueue.syncPolicy(req.params.id,b);
+      return result;
+    }, false),
   );
   app.post(
     '/api/monitoring/incidents/:id/actions',
@@ -173,7 +181,7 @@ function mount(app) {
     route(async (req, s) => {
       const p = s.providers.find((x) => x.kind === req.params.kind);
       valid(p, 'Save a destination first');
-      return { ok: await M.send(p, 'IP Manager test notification', false) };
+      return { ok: await M.send(p, 'IP Manager test notification', false, 'Test') };
     }, true),
   );
   app.put(

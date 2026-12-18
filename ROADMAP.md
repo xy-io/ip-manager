@@ -1,6 +1,8 @@
 # IP Address Manager roadmap
 
-**Current release [v2.23.0](https://github.com/xy-io/ip-manager/releases/tag/v2.23.0)** · Updated 18 December 2026
+**Current release [v2.24.0](https://github.com/xy-io/ip-manager/releases/tag/v2.24.0)** · Updated 18 December 2026
+
+[Discovery and device trust](https://github.com/xy-io/ip-manager/wiki/Discovery) now includes a review queue, temporary guests, scan history and ntfy rules. Preview outages in Monitoring → Dependencies.
 
 The full-page [Settings guide](https://github.com/xy-io/ip-manager/wiki/Settings) covers all 15 sections. Settings, Monitoring, Network Watch and Domain Tracker now share navigation and theme controls. The dashboard cards keep the same layout.
 
@@ -10,8 +12,8 @@ See the [upgrade and recovery instructions](https://github.com/xy-io/ip-manager/
 
 ## Proposed releases
 
-- **v2.24.0** · Review monitoring feedback, dependency views, additional import formats, new-device alerts and parity with the native client.
-- **Later** · Evaluate long-term history storage, external probes and additional integrations after measuring server load.
+- **v2.25.0** · Explore passkeys with password fallback and named accounts with read-only access. Coordinate native discovery support with the iOS project.
+- **Later** · Review additional monitor import formats. Evaluate long-term history storage, external probes and additional integrations after measuring server load.
 
 Targets may change. No release dates are set.
 
@@ -44,6 +46,7 @@ See the [changelog](./CHANGELOG.md) for full release notes.
 
 | Version | Feature |
 |---------|---------|
+| v2.24.0 | Device review, guest expiry, discovery alerts, delivery history, dependency previews and browser navigation |
 | v2.23.0 | Full-page Settings, search, shared navigation, consistent branding, mobile section menus and draft warnings |
 | v2.22.1 | Unified notification settings, ntfy phone setup, shared destinations and verified test results |
 | v2.22.0 | Device profiles, service checks, incidents, ntfy and other destinations, status pages and Kuma import |

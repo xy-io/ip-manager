@@ -19,7 +19,7 @@ function HelpModal({ onClose }) {
     { id: 'ping',       label: 'Ping / Reachability' },
     { id: 'monitoring', label: 'Monitoring' },
     { id: 'health',     label: 'Service Health' },
-    { id: 'presence',   label: 'ARP & Presence' },
+    { id: 'presence',   label: 'Discovery & Presence' },
     { id: 'cidr',       label: 'CIDR Calculator' },
     { id: 'qr',         label: 'QR Codes' },
     { id: 'mac',        label: 'MAC Address' },
@@ -406,16 +406,19 @@ function HelpModal({ onClose }) {
 
     presence: (
       <div>
-        <H2>ARP &amp; Presence</H2>
-        <P>The ARP &amp; Presence features in <strong>Settings → ARP &amp; Presence</strong> give you two independent capabilities for tracking device activity on your network. Both are disabled by default.</P>
+        <H2>Discovery &amp; Presence</H2>
+        <P>The Discovery &amp; Presence features in <strong>Settings → Discovery &amp; Presence</strong> give you two independent capabilities for tracking device activity on your network. Both are disabled by default.</P>
 
         <H3>Last Seen Timestamps</H3>
         <P>When enabled, the server records the last time each IP address responded to a ping. This piggybacks on the existing 60-second ping cycle — no extra network traffic is generated. A small clock icon with a relative time (e.g. <em>3m ago</em>, <em>2h ago</em>) appears inline with the IP address on both cards and in the table.</P>
         <P>If a device has been offline or hasn't been seen for more than 25 hours, the timestamp turns amber as a visual indicator that it may be stale. Hovering the timestamp shows the exact date and time.</P>
-        <P>Last-seen data is stored server-side and persists across page reloads and service restarts. You can clear all stored data from the Settings → ARP &amp; Presence tab at any time.</P>
+        <P>Last-seen data is stored server-side and persists across page reloads and service restarts. You can clear all stored data from the Settings → Discovery &amp; Presence tab at any time.</P>
 
+        <H3>Device review</H3>
+        <P>Open Tools → Discovery &amp; device trust. Managed devices start as Known. Review changed identities individually, select several known devices to approve them, or set a guest period. These choices affect review only. They never change access to your network.</P>
+        <P>Open Notifications → Discovery &amp; delivery to choose optional ntfy events and review provider responses. A quiet first scan prevents a burst of alerts. Provider acceptance cannot confirm receipt on your phone.</P>
         <H3>Background Discovery Scan</H3>
-        <P>When enabled, the server periodically runs an ARP sweep across your network's static range to detect devices that aren't yet tracked in the manager. Results are shown in Settings → ARP &amp; Presence; untracked devices can then be imported via the ARP Scan button in the toolbar.</P>
+        <P>When enabled, the server periodically runs an ARP sweep across the configured networks to detect devices that aren't yet tracked in the manager. Results are shown in Settings → Discovery &amp; Presence; untracked devices can then be imported via the ARP Scan button in the toolbar.</P>
 
         <H3>Rate limiting &amp; subnet awareness</H3>
         <div className="space-y-0.5 mb-3">

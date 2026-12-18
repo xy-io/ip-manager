@@ -563,6 +563,10 @@ app.use('/api', (req, res, next) => {
 });
 
 monitoring.mount(app);
+const discoveryReview = require('./lib/discovery');
+setInterval(() => {
+  try { discoveryReview.expire(); } catch { console.warn('Guest review sweep failed'); }
+}, 60000).unref();
 
 // Health check — used by the React app to detect API mode
 app.get('/api/health', (req, res) => {
@@ -580,10 +584,11 @@ app.get('/api/capabilities', (req, res) => {
     // existing changed shape, so this stays a minor bump — but a client that
     // pinned "1.0" had no way to tell a v2.3.0 server from a v2.15.1 one.
     // `capabilities` remains the reliable feature test.
-    apiVersion: '1.3',
+    apiVersion: '1.4',
     serverVersion: APP_VERSION,
     capabilities: {
       monitoring:        true,
+      discoveryReview:   true,
       incidents:         true,
       inventory:         true,
       networks:          true,
@@ -753,6 +758,7 @@ async function recordWatchSightings(observations) {
     protectedMacs: watch.protectedMacsFor(current, entries),
   });
 
+  if (!getWatchConfig().enabled || JSON.stringify(current) !== JSON.stringify(getWatchLedger())) return null;
   dbSet('watch_ledger', next);
   return next;
 }
@@ -765,6 +771,7 @@ app.get('/api/watch/status', (req, res) => {
     ...config,
     lastDiscoveryRun: getArpPresenceConfig().lastDiscoveryRun || null,
     discoveryEnabled: getArpPresenceConfig().discoveryEnabled === true,
+    reviewCount: config.enabled ? discoveryReview.reviewCount() : 0,
     summary: watch.summarise(ledger, dbGet('ip_data') || []),
     limits: watch.LIMITS,
   });
@@ -836,7 +843,7 @@ app.put('/api/watch/config', (req, res) => {
   // a record of every device that has ever joined the network, for a feature
   // the user has switched off, is not a defensible default.
   if (!next.enabled && current.enabled) {
-    dbSet('watch_ledger', []);
+    dbSet('watch_ledger', []); discoveryReview.clear();
   }
 
   recordEvent({
@@ -897,7 +904,7 @@ app.post('/api/watch/prune', (req, res) => {
 // DELETE /api/watch/ledger — forget everything and start again
 app.delete('/api/watch/ledger', (req, res) => {
   const removed = getWatchLedger().length;
-  dbSet('watch_ledger', []);
+  dbSet('watch_ledger', []); discoveryReview.clear();
   recordEvent({ type: 'watch.cleared', message: `Network Watch ledger cleared (${removed} devices)`, req });
   res.json({ removed, summary: watch.summarise([], []) });
 });
@@ -1420,7 +1427,7 @@ app.post('/api/arp/scan', async (req, res) => {
 // ── ARP Presence config ───────────────────────────────────────────────────────
 // Shared config for both "last seen timestamps" and "background discovery scan".
 // Stored in the DB under 'arp_presence_config'; never touched without explicit
-// user action in Settings → ARP & Presence.
+// user action in Settings → Discovery & Presence.
 
 function getArpPresenceConfig() {
   return dbGet('arp_presence_config') || {
@@ -1515,7 +1522,7 @@ async function runDiscoveryScan({ force = false } = {}) {
       let raw = [];
       const scanArgs = buildDiscoveryScanArgs(cidr, config.discoveryInterface || '', bw);
       if (!scanArgs) {
-        const why = `${cidr}: invalid subnet or interface name — check Settings → ARP & Presence.`;
+        const why = `${cidr}: invalid subnet or interface name — check Settings → Discovery & Presence.`;
         console.warn(`[discovery] ${why}`);
         warnings.push(why);
         continue;
@@ -1541,7 +1548,7 @@ async function runDiscoveryScan({ force = false } = {}) {
       }
 
       if (raw.length === 0 && !warnings.length) {
-        warnings.push(`${cidr}: the scan ran but found no devices. Check the interface in Settings → ARP & Presence.`);
+        warnings.push(`${cidr}: the scan ran but found no devices. Check the interface in Settings → Discovery & Presence.`);
       }
 
       // Determine static range for this network (last-octet bounds for /24; full range for /16)
@@ -1603,6 +1610,11 @@ async function runDiscoveryScan({ force = false } = {}) {
   } catch (err) {
     discoveryState = { ...discoveryState, running: false, lastError: err.message };
     console.error('[discovery] Error:', err.message);
+  } finally {
+    try {
+      discoveryReview.finish({ok: !discoveryState.lastError, manual:force, results:discoveryState.lastResults,
+        warning:!!discoveryState.warnings?.length});
+    } catch { console.warn('Could not record discovery review'); }
   }
 }
 
@@ -1617,7 +1629,7 @@ function scheduleDiscoveryScan() {
   const networks = dbGet('networks') || [];
   const smallestPrefix = networks.reduce((min, n) => {
     const p = subnetPrefixLen(n.subnet || '');
-    return p > min ? p : min; // larger prefix = smaller subnet = more aggressive default
+    return p < min ? p : min;
   }, 24);
   const defaults  = getDiscoveryDefaults(smallestPrefix);
   const intervalMs = Math.max(
@@ -2504,14 +2516,14 @@ app.get('/api/arp-presence/config', requireAuth, (req, res) => {
   const networks = dbGet('networks') || [];
   const smallestPrefix = networks.reduce((min, n) => {
     const p = subnetPrefixLen(n.subnet || '');
-    return p > min ? p : min;
+    return p < min ? p : min;
   }, 24);
   const defaults = getDiscoveryDefaults(smallestPrefix);
 
   res.json({
     lastSeenEnabled:            config.lastSeenEnabled          === true,
     discoveryEnabled:           config.discoveryEnabled         === true,
-    discoveryIntervalMinutes:   config.discoveryIntervalMinutes ?? null,
+    discoveryIntervalMinutes:   config.discoveryIntervalMinutes == null ? null : Math.max(15, config.discoveryIntervalMinutes),
     discoveryBandwidthKbps:     config.discoveryBandwidthKbps   ?? null,
     discoveryInterface:         config.discoveryInterface        || '',
     lastDiscoveryRun:           config.lastDiscoveryRun          || null,
@@ -2538,7 +2550,7 @@ app.post('/api/arp-presence/config', requireAuth, (req, res) => {
     lastSeenEnabled:           lastSeenEnabled  === true,
     discoveryEnabled:          discoveryEnabled === true,
     discoveryIntervalMinutes:  discoveryIntervalMinutes != null
-      ? Math.max(5, parseInt(discoveryIntervalMinutes) || 15)
+      ? Math.max(15, parseInt(discoveryIntervalMinutes) || 15)
       : null,
     discoveryBandwidthKbps:    discoveryBandwidthKbps != null
       ? Math.max(50, parseInt(discoveryBandwidthKbps) || 1000)

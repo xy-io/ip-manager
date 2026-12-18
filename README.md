@@ -48,6 +48,18 @@ You can paste your full network address (e.g. `192.168.0.0` or `172.16.0.0`) and
 
 ## Latest releases
 
+### v2.24.0 — Discovery, device trust and navigation
+
+Open **Tools → Discovery & device trust** to review managed devices, new identities and MAC changes. Approve known devices in batches, ignore a device or set a temporary guest period. Decisions only affect review status. IP cards and availability profiles keep their existing settings.
+
+Use **Settings → Discovery & Presence** to schedule discovery. **Notifications → Discovery & delivery** shows provider attempts and optional ntfy alerts. Start quietly with a baseline. **Monitoring → Dependencies** lets you preview an outage without sending alerts.
+
+**Settings → Domain Registrars** now opens the registrar directly. Use Back to return to your previous section.
+
+[Discovery guide](https://github.com/xy-io/ip-manager/wiki/Discovery)
+
+---
+
 ### v2.23.0 — A shared layout for settings and tools
 
 Open **Settings** to search all 15 sections. Review DHCP and static ranges together, then use **Save changes**. On a phone, use the section menu at the top. **Dashboard** returns to the IP cards, which keep their existing layout and details.
@@ -70,23 +82,17 @@ Under **Application events**, keep your existing URL or choose a saved destinati
 
 ---
 
-### v2.22.0 — Device and service monitoring
-
-Open **Monitoring** above the IP cards to add service checks, review incidents and send alerts through ntfy or another destination. Checks and publishing start off. Existing IP cards and the discovery ledger stay in place.
-
-[Monitoring guide](https://github.com/xy-io/ip-manager/wiki/Monitoring)
-
----
-
 [Full release history](./CHANGELOG.md) · [Roadmap](./ROADMAP.md) · [Dashboard guide](https://github.com/xy-io/ip-manager/wiki/All-Devices)
 
 ## Screenshots
 
-Settings · [Light](https://ip-manager.app/screenshots/settings-light-230.png) · [Dark](https://ip-manager.app/screenshots/settings-dark-230.png) · [Mobile](https://ip-manager.app/screenshots/settings-mobile-230.png)
+Discovery · [Light](https://ip-manager.app/screenshots/discovery-light-240.png) · [Dark](https://ip-manager.app/screenshots/discovery-dark-240.png) · [Mobile](https://ip-manager.app/screenshots/discovery-mobile-240.png)
 
-> The v2.20.0 dashboard with sample devices. [View dark mode](https://ip-manager.app/screenshots/dashboard-dark-v2.20.png).
+Settings · [Light](https://ip-manager.app/screenshots/settings-light-240.png) · [Dark](https://ip-manager.app/screenshots/settings-dark-240.png) · [Mobile](https://ip-manager.app/screenshots/settings-mobile-240.png)
 
-![IP Address Manager Preview](https://ip-manager.app/screenshots/dashboard-v2.20.png)
+> The v2.24.0 dashboard with sample devices. [View dark mode](https://ip-manager.app/screenshots/dashboard-dark-240.png).
+
+![IP Address Manager Preview](https://ip-manager.app/screenshots/dashboard-light-240.png)
 
 ---
 

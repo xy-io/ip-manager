@@ -38,10 +38,10 @@ export const settingsSections = [
       ['manage', 'Locations & Tags', Tags, 'Organise your inventory and update labels across devices.'],
       [
         'presence',
-        'ARP & Presence',
+        'Discovery & Presence',
         Radio,
         'Choose how IP Manager discovers devices and records when they were last seen.',
-        'discovery scan',
+        'arp discovery scan',
       ],
     ],
   ],

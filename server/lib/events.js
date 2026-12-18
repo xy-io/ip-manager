@@ -92,7 +92,7 @@ async function dispatchNotification(event, test = false) {
     if (cfg.provider) {
       const M = require('./monitoring');
       const p = M.get().providers.find(x => x.kind === cfg.provider);
-      return p ? await M.send(p, event.message, priority === 'high') : false;
+      return p ? await M.send(p, event.message, priority === 'high', 'Application') : false;
     }
     if (!cfg.url) return false;
     const target = new URL(cfg.url);

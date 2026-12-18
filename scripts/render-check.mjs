@@ -25,6 +25,7 @@ import path from 'path';
 const require = createRequire(import.meta.url);
 
 const PROPS = {
+  Discovery:            { onClose(){}, open(){}, toggle(){}, dark:false },
   SettingsPages:        { form:{ networkName:'Home', subnet:'192.0.2', dhcpEnabled:true, dhcpStart:'1', dhcpEnd:'170', staticStart:'171', staticEnd:'254', fixedInDHCP:'6, 50' }, subnet:'192.0.2', cidr:'192.0.2.0/24', showFree:true },
   Monitoring:           { onClose(){},toggle(){},dark:false },
   HelpModal:            { onClose(){} },

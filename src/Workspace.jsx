@@ -1,3 +1,4 @@
+import {guardDraft} from './shared/navigation';
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, ChevronRight, Moon, Sun, Search } from 'lucide-react';
 import { APP_VERSION } from './shared/common';
@@ -17,8 +18,9 @@ export function useDraftWarning(dirty) {
       e.preventDefault();
       e.returnValue = '';
     }
+    const unregister = guardDraft(warn);
     window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
+    return () => { unregister(); window.removeEventListener('beforeunload', warn); };
   }, [dirty]);
 }
 
@@ -35,6 +37,7 @@ export default function Workspace({
   children,
   closeLabel = 'Close',
   menuLabel = 'Screen',
+  backLabel,
 }) {
   const [query, setQuery] = useState('');
   const current = sections.find((item) => item.id === active);
@@ -96,7 +99,7 @@ export default function Workspace({
       <main style={{ minWidth: 0 }}>
         <header className="topbar">
           <div className="crumb">
-            {title}
+            {backLabel?.replace(/^Back to /,'') || title}
             <ChevronRight size={14} />
             <b>{current?.label}</b>
           </div>
@@ -117,9 +120,9 @@ export default function Workspace({
             <button aria-label="Switch theme" onClick={toggle}>
               {dark ? <Sun size={18} /> : <Moon size={18} />}
             </button>
-            <button type="button" className="nx" aria-label={closeLabel} onClick={onClose}>
+            <button type="button" className="nx" aria-label={backLabel||closeLabel} onClick={onClose}>
               <ArrowLeft size={15} />
-              Dashboard
+              {backLabel || 'Dashboard'}
             </button>
           </div>
         </header>

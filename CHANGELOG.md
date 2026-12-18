@@ -6,6 +6,20 @@ The current version's release notes are always shown in [README.md](./README.md)
 
 ---
 
+## v2.24.0
+
+Open **Tools → Discovery & device trust** to review managed devices, new identities and MAC changes. Approve known devices in batches, ignore a device or set a temporary guest period. Decisions only affect review status. IP cards and availability profiles keep their existing settings.
+
+Use **Settings → Discovery & Presence** to schedule discovery. **Notifications → Discovery & delivery** shows provider attempts and optional ntfy alerts. Start quietly with a baseline. **Monitoring → Dependencies** lets you preview an outage without sending alerts.
+
+**Settings → Domain Registrars** now opens the registrar directly. Use Back to return to your previous section.
+
+[Discovery guide](https://github.com/xy-io/ip-manager/wiki/Discovery)
+
+**API impact** · API 1.4 adds discoveryReview, GET and POST /api/discovery/review and browser-only PUT /api/discovery/rules. Existing policies and identifiers remain compatible. Review decisions check each identity token before writing. Delivery history and rule settings stay in the signed-in browser. No database migration is required.
+
+---
+
 ## v2.23.0
 
 **A shared layout for settings and tools**

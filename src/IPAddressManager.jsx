@@ -1,3 +1,4 @@
+import {useWorkspaceRoute,rememberSection,canLeave} from './shared/navigation';
 import Workspace, { BrandIcon, confirmLeave, useDraftWarning } from './Workspace';
 import { settingsSections, NetworkSettings } from './SettingsPages';
 import UpdateProgress from './UpdateProgress';
@@ -7,7 +8,7 @@ import DeviceList from './DeviceList';
 import { deviceRows } from './shared/devices';
 import { requestSnapshot, useInventory } from './shared/useInventory';
 import React, { useState, useMemo, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
-import { Clock, Search, Server, Monitor, Wifi, HardDrive, Camera, Shield, Globe, Filter, X, MapPin, Cpu, Box, CircleDot, ChevronDown, ChevronUp, Copy, Check, Zap, Download, Edit3, Plus, Trash2, Save, AlertCircle, Settings, Upload, FileText, AlertTriangle, CheckCircle, ChevronRight, Tag, ArrowUpDown, ArrowUp, ArrowDown, HelpCircle, LogOut, Moon, Sun, MoreHorizontal, Terminal, RotateCw, Wrench } from 'lucide-react';
+import { ScanLine, Clock, Search, Server, Monitor, Wifi, HardDrive, Camera, Shield, Globe, Filter, X, MapPin, Cpu, Box, CircleDot, ChevronDown, ChevronUp, Copy, Check, Zap, Download, Edit3, Plus, Trash2, Save, AlertCircle, Settings, Upload, FileText, AlertTriangle, CheckCircle, ChevronRight, Tag, ArrowUpDown, ArrowUp, ArrowDown, HelpCircle, LogOut, Moon, Sun, MoreHorizontal, Terminal, RotateCw, Wrench } from 'lucide-react';
 import { loadXLSX, APP_VERSION, useModalA11y, matchesStatusFilter, countsAsOffline, DEFAULT_NETWORK_CONFIG, ipOrdinal, rangeOrdinal, subnetOctetCount, isInDHCPRange, parseCIDR } from './shared/common';
 
 // ── Lazily-loaded modals ─────────────────────────────────────────────────────
@@ -17,6 +18,7 @@ import { loadXLSX, APP_VERSION, useModalA11y, matchesStatusFilter, countsAsOffli
 //
 // Each import is cached by the bundler after the first open, so a modal is
 // fetched at most once per session.
+const Discovery = lazy(()=>import('./modals/Discovery'));
 const HelpModal = lazy(() => import('./modals/HelpModal'));
 const BackupCloudSection = lazy(() => import('./modals/BackupCloudSection'));
 const ImportModal = lazy(() => import('./modals/ImportModal'));
@@ -143,6 +145,7 @@ function ArpPresenceTab({mark}) {
   const handleSave = async () => {
     setSaving(true); setMsg(null);
     try {
+      if (discoveryInterval && (!Number.isInteger(+discoveryInterval) || +discoveryInterval < 15)) throw new Error('Choose at least 15 minutes or leave blank for automatic scheduling.');
       const body = {
         lastSeenEnabled,
         discoveryEnabled,
@@ -245,7 +248,7 @@ function ArpPresenceTab({mark}) {
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-sm font-semibold text-slate-700">Background Discovery Scan</p>
-            <p className="text-xs text-slate-500 mt-0.5">Scheduled ARP sweep scoped to your static IP range. Surfaces devices on your network that aren't yet tracked. Rate-limited to minimise traffic on large subnets.</p>
+            <p className="text-xs text-slate-500 mt-0.5">Scheduled ARP sweep of your configured networks. Surfaces devices on your network that aren't yet tracked. Rate-limited to minimise traffic on large subnets.</p>
           </div>
           <button
             type="button"
@@ -265,7 +268,7 @@ function ArpPresenceTab({mark}) {
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className={labelCls}>Scan interval (min) <span className="text-slate-400 font-normal">— blank = auto ({config?.defaultIntervalMinutes ?? '…'})</span></label>
-            <input type="number" min="5" className={inputCls} value={discoveryInterval} onChange={e => (mark(true), setDiscoveryInterval(e.target.value))} placeholder={String(config?.defaultIntervalMinutes ?? 15)} />
+            <input type="number" min="15" className={inputCls} value={discoveryInterval} onChange={e => (mark(true), setDiscoveryInterval(e.target.value))} placeholder={String(config?.defaultIntervalMinutes ?? 15)} />
           </div>
           <div>
             <label className={labelCls}>Bandwidth cap (Kbps) <span className="text-slate-400 font-normal">— blank = auto</span></label>
@@ -1224,7 +1227,7 @@ function NetworkWatchTab({ onOpen }) {
   );
 }
 
-function NetworkWatchView({ onClose, onAdd, dark, toggle, openSettings, openMonitoring, localEntries = [] }) {
+function NetworkWatchView({ backLabel,onClose, onAdd, dark, toggle, openSettings, openMonitoring, localEntries = [] }) {
   const modalRef = useModalA11y(typeof onClose === 'function' ? onClose : null);
   const [data, setData] = useState(null);
   const [scanning, setScanning] = useState(false);
@@ -1284,7 +1287,7 @@ function NetworkWatchView({ onClose, onAdd, dark, toggle, openSettings, openMoni
   return (
     <div ref={modalRef} role="dialog" aria-modal="true" aria-label="Network Watch" tabIndex={-1}
          className="monRoot monModal watch-page">
-      <Workspace title="Network Watch" active="ledger" select={id=>id==='config'?openSettings():openMonitoring()} onClose={onClose} toggle={toggle} dark={dark}
+      <Workspace backLabel={backLabel} title="Network Watch" active="ledger" select={id=>id==='config'?openSettings():openMonitoring()} onClose={onClose} toggle={toggle} dark={dark}
        sections={[
         {id:'ledger',label:'Device history',group:'Discovery',icon:Wifi},
         {id:'config',label:'Watch settings',group:'Discovery',icon:Settings},
@@ -2304,7 +2307,7 @@ function DnsTab({ mark, networks, dnsConfig, dnsStatus, dnsLoading, onSave, onRu
   );
 }
 
-function SettingsModal({ config, onSave, onClose, onClear, locations, onRenameLocation, onDeleteLocation, tags, onRenameTag, onDeleteTag, canDeleteNetwork, onDeleteNetwork, showFreeInList, onToggleShowFreeInList, ipData, networks, onRestore, dnsConfig, dnsStatus, dnsLoading, onSaveDnsConfig, onRunDns, proxmoxSyncConfig, proxmoxSyncStatus, proxmoxSyncLoading, onSaveProxmoxSyncConfig, onRunProxmoxSync, updateAvailable, initialTab, onOpenWatch, onRegistrar, dark, toggle }) {
+function SettingsModal({ backLabel,open,config, onSave, onClose, onClear, locations, onRenameLocation, onDeleteLocation, tags, onRenameTag, onDeleteTag, canDeleteNetwork, onDeleteNetwork, showFreeInList, onToggleShowFreeInList, ipData, networks, onRestore, dnsConfig, dnsStatus, dnsLoading, onSaveDnsConfig, onRunDns, proxmoxSyncConfig, proxmoxSyncStatus, proxmoxSyncLoading, onSaveProxmoxSyncConfig, onRunProxmoxSync, updateAvailable, initialTab, onOpenWatch, onRegistrar, dark, toggle }) {
   const [form, setForm] = useState({
     networkName: config.networkName,
     subnet: config.subnet,
@@ -2363,7 +2366,8 @@ function SettingsModal({ config, onSave, onClose, onClear, locations, onRenameLo
     setPwForm({currentPassword:'',newUsername:'',newPassword:'',confirmPassword:''});
     setPwError(''); setPwSuccess(false); setConfirmRestore(false); setRestorePreview(null);
     setConfirmClear(false); setConfirmDeleteNetwork(false); setShowSyncToken(false);
-    mark(false); setError(''); setProxError(''); setActiveTab(id);
+    mark(false); setError(''); setProxError(''); if(id==='registrar'){onRegistrar();return;}
+    rememberSection(id);setActiveTab(id);
     modalRef.current?.scrollTo(0,0);
   };
 
@@ -2506,7 +2510,7 @@ function SettingsModal({ config, onSave, onClose, onClear, locations, onRenameLo
   const subnet = normaliseSubnet(form.subnet);
   return (
     <div ref={modalRef} role="dialog" aria-modal="true" aria-label="Settings" tabIndex={-1} className="monRoot monModal settings-page">
-      <Workspace title="Settings" sections={sections} active={activeTab} select={navigate} onClose={close} dark={dark} toggle={toggle} searchable menuLabel="Settings section">
+      <Workspace title="Settings" sections={sections} active={activeTab} select={navigate} backLabel={backLabel} onClose={close} dark={dark} toggle={toggle} searchable menuLabel="Settings section">
         {activeTab !== 'notifications' && <div className="heading bt wrap">
           <div><h1>{section.label}</h1><p className="hint">{section.hint}</p></div>
           {activeTab==='network' && <button type="submit" form="network-settings" className="nx mainbtn"><Check size={16}/>Save changes</button>}
@@ -3002,7 +3006,8 @@ function SettingsModal({ config, onSave, onClose, onClear, locations, onRenameLo
 
             {/* ── ARP & PRESENCE TAB ── */}
             {activeTab === 'presence' && (
-              <ArpPresenceTab mark={mark}/>
+              <><button className="nx mb-3" onClick={()=>{if(canLeave())open('discovery','overview',true)}}>Discovery &amp; scan history →</button>
+              <ArpPresenceTab mark={mark}/></>
             )}
 
             {/* ── API KEYS TAB ── */}
@@ -3021,12 +3026,6 @@ function SettingsModal({ config, onSave, onClose, onClear, locations, onRenameLo
             )}
 
             {/* ── NETWORK WATCH TAB ── */}
-            {activeTab === 'registrar' && (
-              <div className="space-y-3 text-sm text-slate-600">
-                <p>Optionally sync registrations from Cloudflare, Amazon Route 53 Domains, Namecheap or Porkbun. Manual entries keep using free public registry lookups.</p>
-                <button type="button" className="rounded-lg bg-teal-700 text-white px-4 py-2" onClick={onRegistrar}>Registrar settings</button>
-              </div>
-            )}
             {activeTab === 'watch' && (
               <NetworkWatchTab onOpen={onOpenWatch} />
             )}
@@ -4792,7 +4791,17 @@ export default function IPAddressManager() {
   // populated by the mount effect once the API check resolves.
   const [networks, setNetworks] = useState([{ ...DEFAULT_NETWORK_CONFIG }]);
   const [activeNetworkId, setActiveNetworkId] = useState('net-1');
-  const [showSettings, setShowSettings] = useState(false);
+  const {route,serial,open,back} = useWorkspaceRoute();
+  const showSettings=route.screen==='settings';
+  const showWatch=route.screen==='watch';
+  const showMonitoring=route.screen==='monitoring';
+  const showDomains=route.screen==='domains';
+  const setShowSettings=v=>v?open('settings',v===true?(topLevelVersionInfo?.updateAvailable?'updates':'network'):v):back();
+  const setShowWatch=v=>v?open('watch','ledger'):back();
+  const setShowMonitoring=v=>v?open('monitoring','0'):back();
+  const setShowDomains=v=>v?open('domains','tracker'):back();
+  const returnLabel=({settings:'Settings',domains:'Domain Tracker',watch:'Network Watch',monitoring:'Monitoring',discovery:'Discovery'})[route.from];
+  const backLabel=returnLabel?'Back to '+returnLabel:undefined;
   const [topLevelVersionInfo, setTopLevelVersionInfo] = useState(null);
 
   const [ipData, setIpData] = useState([]);
@@ -4809,7 +4818,7 @@ export default function IPAddressManager() {
   });
   const [selectedStatus, setSelectedStatus] = useState(savedFilters.selectedStatus || '');
   const [showMdns, setShowMdns] = useState(false);
-  const [showWatch, setShowWatch] = useState(false);
+
   const [whatsNew, setWhatsNew] = useState(null);   // { releases } once the server says to show it
   // Network Watch is invisible until switched on: no nav button, no menu item.
   // The core of the app is the address list, and an opt-in feature should not
@@ -4818,7 +4827,7 @@ export default function IPAddressManager() {
   // Unrecognised devices only — randomised phone MACs are deliberately excluded,
   // so the badge means "something worth a look" rather than "a phone reconnected".
   const [watchUnknown, setWatchUnknown] = useState(0);
-  const [showMonitoring,setShowMonitoring]=useState(false);
+
   const [monitorCount,setMonitorCount]=useState(null);
   useEffect(()=>{
     if(persistMode!=='api'||showMonitoring)return;
@@ -4829,7 +4838,7 @@ export default function IPAddressManager() {
     load();const timer=setInterval(load,60000);
     return ()=>{done=true;clearInterval(timer)};
   },[persistMode,showMonitoring]);
-  const [showDomains, setShowDomains] = useState(false);
+
   const [domains, setDomains] = useState([]);
   const [showToolsMenu, setShowToolsMenu] = useState(false);
   const [qrItem, setQrItem] = useState(null); // entry to show QR for
@@ -4924,7 +4933,7 @@ export default function IPAddressManager() {
     }
     refresh();
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [allDevices, auth, persistMode, activeNetworkId]);
+  }, [allDevices, auth, persistMode, activeNetworkId,route.screen]);
 
   useEffect(() => {
     try {
@@ -4965,12 +4974,12 @@ export default function IPAddressManager() {
       .then(r => r.ok ? r.json() : null)
       .then(j => {
         setWatchEnabled(j?.enabled === true);
-        setWatchUnknown(j?.enabled ? (j.summary?.unknown || 0) : 0);
+        setWatchUnknown(j?.enabled ? (j.reviewCount ?? j.summary?.unknown ?? 0) : 0);
       })
       .catch(() => { setWatchEnabled(false); setWatchUnknown(0); });
     // Re-checked when Settings or the view closes, so enabling it makes the icon
     // appear and a scan updates the badge without a page reload.
-  }, [persistMode, auth, showSettings, showWatch]);
+  }, [persistMode, auth, showSettings, showWatch,route.screen]);
 
   const [loadError, setLoadError] = useState('');
   const { install, sync: loadData, status: saveStatus, error: saveError } = useInventory({
@@ -5043,7 +5052,7 @@ export default function IPAddressManager() {
       // Esc — clear search, close modals, collapse expanded card
       if (e.key === 'Escape') {
         if (editingItem) { setEditingItem(null); return; }
-        if (showSettings) { setShowSettings(false); return; }
+        if (showSettings) return;
         if (showImport)        { setShowImport(false);        return; }
         if (showProxmoxImport) { setShowProxmoxImport(false); return; }
         if (showARPScan)       { setShowARPScan(false);       return; }
@@ -5052,9 +5061,9 @@ export default function IPAddressManager() {
         if (showSubnet)        { setShowSubnet(false);        return; }
         if (showTopology)      { setShowTopology(false);      return; }
         if (showMdns)          { setShowMdns(false);          return; }
-        if (showWatch)         { setShowWatch(false);         return; }
+        if (showWatch) return;
         if (whatsNew)          { setWhatsNew(null);           return; }
-        if (showDomains)       { setShowDomains(false);       return; }
+        if (showDomains) return;
         if (qrItem)            { setQrItem(null);             return; }
         if (showToolsMenu)     { setShowToolsMenu(false);     return; }
         if (expandedCard !== null) { setExpandedCard(null); return; }
@@ -5897,7 +5906,7 @@ export default function IPAddressManager() {
       )}
 
       {showSettings && (
-        <SettingsModal
+        <SettingsModal key={serial} backLabel={backLabel} open={open}
           config={networkConfig}
           onSave={(cfg) => {
             setNetworks(prev => prev.map(n =>
@@ -5907,8 +5916,8 @@ export default function IPAddressManager() {
           }}
           onClose={() => setShowSettings(false)}
           dark={darkMode} toggle={()=>setTheme(darkMode?'light':'dark')}
-          onRegistrar={() => { setShowSettings(false); setShowDomains('registrar'); }}
-          onOpenWatch={() => { setShowSettings(false); setShowWatch(true); }}
+          onRegistrar={() => open('domains','registrars',true)}
+          onOpenWatch={() => open('watch','ledger',true)}
           onClear={() => {
             // Only clear IP entries that belong to the active network
             setIpData(prev => prev.filter(item => (item.networkId || 'net-1') !== activeNetworkId));
@@ -5944,7 +5953,7 @@ export default function IPAddressManager() {
           onSaveProxmoxSyncConfig={handleSaveProxmoxSyncConfig}
           onRunProxmoxSync={handleRunProxmoxSync}
           updateAvailable={topLevelVersionInfo?.updateAvailable}
-          initialTab={showSettings==='watch'?'watch':topLevelVersionInfo?.updateAvailable ? 'updates' : undefined}
+          initialTab={settingsSections.some(x=>x.id===route.section&&x.id!=='registrar')?route.section:'network'}
         />
       )}
 
@@ -5993,8 +6002,8 @@ export default function IPAddressManager() {
       {showMdns && <MdnsModal onClose={() => setShowMdns(false)} onApply={applyMdnsSuggestions} />}
       {showWatch && (
         <NetworkWatchView dark={darkMode} toggle={()=>setTheme(darkMode?'light':'dark')}
-          openSettings={()=>{setShowWatch(false); setShowSettings('watch')}}
-          openMonitoring={()=>{setShowWatch(false); setShowMonitoring('watch')}}
+          key={serial} backLabel={backLabel} openSettings={()=>open('settings','watch',true)}
+          openMonitoring={()=>open('monitoring','1',true)}
           onClose={() => setShowWatch(false)}
           localEntries={ipData}
           onAdd={(device) => {
@@ -6039,8 +6048,9 @@ export default function IPAddressManager() {
       )}
 
       {/* Domains View */}
-      {showMonitoring && <ModalSuspense><Monitoring initialPage={showMonitoring==='watch'?1:0} onClose={()=>setShowMonitoring(false)} dark={darkMode} toggle={()=>setTheme(darkMode?'light':'dark')}/></ModalSuspense>}
-      {showDomains && <ModalSuspense><DomainsView dark={darkMode} toggle={()=>setTheme(darkMode?'light':'dark')} initialSettings={showDomains === 'registrar'} onClose={() => { setShowDomains(false); fetchDomains(); }} /></ModalSuspense>}
+       {route.screen==='discovery' && <ModalSuspense><Discovery key={serial} initial={route.section} open={open} backLabel={backLabel} onClose={back} dark={darkMode} toggle={()=>setTheme(darkMode?'light':'dark')}/></ModalSuspense>}
+      {showMonitoring && <ModalSuspense><Monitoring key={serial} backLabel={backLabel} open={open} initialPage={/^[0-8]$/.test(route.section)?Number(route.section):0} onClose={()=>setShowMonitoring(false)} dark={darkMode} toggle={()=>setTheme(darkMode?'light':'dark')}/></ModalSuspense>}
+      {showDomains && <ModalSuspense><DomainsView key={serial} backLabel={backLabel} dark={darkMode} toggle={()=>setTheme(darkMode?'light':'dark')} initialSettings={route.section === 'registrars'} onClose={() => { setShowDomains(false); fetchDomains(); }} /></ModalSuspense>}
 
       {/* QR Code Modal */}
       {qrItem && <QRModal item={qrItem} onClose={() => setQrItem(null)} />}
@@ -6153,10 +6163,10 @@ export default function IPAddressManager() {
                   Export
                 </button>
 
-                <div className="w-px h-5 bg-slate-200 mx-0.5" />
+
 
                 {/* Unified Tools dropdown — absorbs network ops + utilities */}
-                <div className="relative" ref={toolsMenuRef}>
+                <div className="relative mx-1" ref={toolsMenuRef}>
                   <button
                     onClick={() => setShowToolsMenu(v => !v)}
                     className="relative flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white text-sm font-medium rounded-lg transition-colors"
@@ -6168,11 +6178,12 @@ export default function IPAddressManager() {
                       : 'Network operations and utility tools'}>
                     {/* Network Watch lives inside this menu, so its count has to
                         show on the closed button or it is invisible until opened. */}
-                    {watchUnknown > 0 && <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-amber-400 rounded-full border-2 border-white" />}
+
                     <svg className="w-3.5 h-3.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                       <path strokeLinecap="round" strokeLinejoin="round" d="M11.42 15.17L17.25 21A2.652 2.652 0 0021 17.25l-5.877-5.877M11.42 15.17l2.496-3.03c.317-.384.74-.626 1.208-.766M11.42 15.17l-4.655 5.653a2.548 2.548 0 11-3.586-3.586l6.837-5.63m5.108-.233c.55-.164 1.163-.188 1.743-.14a4.5 4.5 0 004.486-6.336l-3.276 3.277a3.004 3.004 0 01-2.25-2.25l3.276-3.276a4.5 4.5 0 00-6.336 4.486c.091 1.076-.071 2.264-.904 2.95l-.102.085m-1.745 1.437L5.909 7.5H4.5L2.25 3.75l1.5-1.5L7.5 4.5v1.409l4.26 4.26m-1.745 1.437l1.745-1.437m6.615 8.206L15.75 15.75M4.867 19.125h.008v.008h-.008v-.008z" />
                     </svg>
                     Tools
+                    {watchUnknown > 0 && <span className="w-2 h-2 bg-amber-400 rounded-full shrink-0" />}
                     <ChevronDown className={`w-3.5 h-3.5 flex-shrink-0 transition-transform ${showToolsMenu ? 'rotate-180' : ''}`} />
                   </button>
 
@@ -6239,6 +6250,7 @@ export default function IPAddressManager() {
                           <div><p className="text-sm font-medium text-slate-700">mDNS Discovery</p><p className="text-xs text-slate-400">Find friendly names on the network</p></div>
                         </button>
                       )}
+                       {persistMode==='api' && <button className="w-full flex items-center gap-3 px-4 py-3 text-sm font-medium hover:bg-slate-100" onClick={()=>{open('discovery','overview');setShowToolsMenu(false)}}><ScanLine size={18}/>Discovery &amp; device trust</button>}
                       {watchEnabled && (
                         <button onClick={() => { setShowWatch(true); setShowToolsMenu(false); }} className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-slate-50 transition-colors text-left">
                           <div className="relative w-8 h-8 rounded-lg bg-violet-100 flex items-center justify-center flex-shrink-0">
@@ -6273,7 +6285,7 @@ export default function IPAddressManager() {
                   )}
                 </div>
 
-                <div className="w-px h-5 bg-slate-200 mx-0.5" />
+
 
                 {/* Icon buttons */}
                 <button onClick={() => setTheme(darkMode ? 'light' : 'dark')} className="p-1.5 hover:bg-slate-100 text-slate-500 rounded-lg transition-colors" title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}>
@@ -6443,7 +6455,8 @@ export default function IPAddressManager() {
                   <div><p className="text-sm font-medium text-slate-700">mDNS Discovery</p><p className="text-xs text-slate-400">Find friendly names</p></div>
                 </button>
               )}
-              {watchEnabled && (
+               {persistMode==='api' && <button className="w-full flex items-center gap-3 px-4 py-3 text-sm font-medium hover:bg-slate-100" onClick={()=>{open('discovery','overview');setShowMobileTools(false)}}><ScanLine size={18}/>Discovery &amp; device trust</button>}
+                      {watchEnabled && (
                 <button onClick={() => { setShowWatch(true); setShowMobileTools(false); }} className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-slate-50 transition-colors text-left">
                   <div className="relative w-8 h-8 rounded-lg bg-violet-100 flex items-center justify-center flex-shrink-0">
                     <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="w-4 h-4 text-violet-600"><circle cx="8" cy="8" r="2"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.5 3.5l1.4 1.4M11.1 11.1l1.4 1.4M12.5 3.5l-1.4 1.4M4.9 11.1l-1.4 1.4"/></svg>
@@ -6509,7 +6522,7 @@ export default function IPAddressManager() {
           )}
 
           <div className="titleline"><h1>Devices</h1>
-            {persistMode === 'api' && <span title={scan.warning}><Clock size={14}/>{scanLabel(scan)}</span>}
+            {persistMode === 'api' && <button className="inline-flex items-center gap-1 text-xs" title={scan.warning||'Open discovery'} onClick={()=>open('discovery','overview')}><Clock size={14}/>{scanLabel(scan)}</button>}
           </div>
           {/* Network Overview — hidden on mobile to save vertical space */}
           <div className="ranges hidden md:block mb-4 p-3 bg-slate-50 rounded-lg border border-slate-200">

@@ -147,3 +147,21 @@ html.dark .monRoot.domains-page .domain-app {
     padding: 12px;
   }
 }
+
+/* Reserve room for the chevron on native single-select controls. */
+#root .monRoot select:not([multiple]), #root .dashboard-tools select {
+  appearance:none;
+  padding-right:36px!important;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23768aa6' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")!important;
+  background-position:right 11px center!important;
+  background-repeat:no-repeat!important;
+  background-size:16px!important;
+  cursor:pointer;
+}
+@media(forced-colors:active){
+  #root .monRoot select:not([multiple]),#root .dashboard-tools select{appearance:auto;background-image:none!important;padding-right:12px!important}
+}
+@media(max-width:600px){
+ .monRoot .topbar{flex-wrap:wrap;height:auto;gap:8px}
+ .monRoot .topbar .mobilemenu{min-width:110px;flex:1}
+}
