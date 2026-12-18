@@ -6,6 +6,20 @@ The current version's release notes are always shown in [README.md](./README.md)
 
 ---
 
+## v2.22.0
+
+For v2.21.5, use Settings → Updates or the terminal. On v2.21.4 and earlier, use the terminal with a current backup. After the first upgrade completes, run `bash /opt/ip-manager/scripts/update.sh --check`. If the runtime, checkout or shortcut is incomplete, run `bash /opt/ip-manager/scripts/update.sh` once using the new script, then repeat the check. Wait for any existing update to finish first.
+
+Open **Monitoring** above the IP cards to add service checks, review incidents and send alerts through ntfy or another destination. Checks and publishing start off. Existing IP cards and the discovery ledger stay in place.
+
+- Monitor multiple services per device, set failure thresholds, inspect history and suppress dependent alerts. Acknowledge or silence an incident while checks continue.
+- Configure eight delivery providers, opt into a public status page and review supported Uptime Kuma JSON checks before importing them paused.
+- Settings shows three recent releases and links to GitHub for the rest.
+- API 1.3 adds monitoring and incidents capabilities, /api/monitoring/snapshot, service history, policy edits and incident actions. Existing endpoints keep their shapes. Provider, service, import and page administration require a browser session.
+- Keep a database backup and its matching encryption key. Monitoring adds a sample table on first start. No existing device starts a check automatically.
+
+[Monitoring guide](https://github.com/xy-io/ip-manager/wiki/Monitoring)
+
 ## v2.21.5
 
 From v2.21.5, Settings → Updates shows six stages and a timestamped log. An independent service keeps working if the tab closes. Reopen Updates after signing in to see the result. The app checks the running version before showing success and confirms recovery before reporting a rollback.

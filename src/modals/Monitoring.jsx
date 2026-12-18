@@ -1,0 +1,1426 @@
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  Camera,
+  Server,
+  Box,
+  Shield,
+  HardDrive,
+  Wifi,
+  Globe,
+  Monitor,
+  Cpu,
+  Check,
+  CircleDot,
+  Plus,
+  Wrench,
+  Tag,
+  MapPin,
+  Terminal,
+  Copy,
+  Edit3,
+  AlertTriangle,
+  Activity,
+  Network,
+  SlidersHorizontal,
+  LineChart,
+  Bell,
+  Radio,
+  Download,
+  LayoutGrid,
+  Moon,
+  Sun,
+  ChevronRight,
+  RotateCcw,
+  Clock,
+  HeartPulse,
+  CheckCircle,
+  Pause,
+  Send,
+  Lock,
+  ArrowRight,
+  Layers,
+  Router,
+  Eye,
+  RefreshCw,
+  Settings,
+  Edit,
+  Trash2,
+  X,
+} from 'lucide-react';
+import './monitoring.css';
+const names = [
+  'Overview',
+  'Network Watch',
+  'Device settings',
+  'Service editor',
+  'Service history',
+  'Notifications',
+  'Incidents',
+  'Status pages',
+  'Import from Kuma',
+  'IP dashboard',
+];
+const icons = [
+  Activity,
+  Radio,
+  SlidersHorizontal,
+  Layers,
+  LineChart,
+  Bell,
+  AlertTriangle,
+  Globe,
+  Download,
+  LayoutGrid,
+];
+const desc = [
+  'Monitor devices and services',
+  'See which devices need attention and how they’re monitored.',
+  'Set availability expectations separately from device trust.',
+  'Monitor several services on one address, each with its own rules.',
+  'Explore response times, availability and individual checks.',
+  'Choose where alerts go and when they should reach you.',
+  'Investigate failures, silence reminders and follow recovery.',
+  'Choose exactly what visitors can see. Everything starts private.',
+  'Review matches before adding paused monitors.',
+  'Home network  /  192.168.0.0/24',
+];
+const B = ({ children, onClick, main, disabled }) => (
+  <button className={'nx ' + (main ? 'mainbtn' : '')} disabled={disabled} onClick={onClick}>
+    {children}
+  </button>
+);
+const Chip = ({ children, c = '' }) => (
+  <span className={'chip ' + c}>
+    <i className="dt" />
+    {children}
+  </span>
+);
+const F = ({ l, v, set, opts, placeholder }) => (
+  <label className="field">
+    {l}
+    {opts ? (
+      <select value={v} onChange={(e) => set(e.target.value)}>
+        {opts.map((x) => (
+          <option key={x}>{x}</option>
+        ))}
+      </select>
+    ) : (
+      <input value={v} placeholder={placeholder} onChange={(e) => set(e.target.value)} />
+    )}
+  </label>
+);
+const T = ({ l, d, v, set }) => (
+  <div className="kv">
+    <div>
+      <b>{l}</b>
+      <div className="mut">{d}</div>
+    </div>
+    <button role="switch" aria-checked={!!v} aria-label={l} className="sw" onClick={() => set(!v)} />
+  </div>
+);
+const Tabs = ({ opts, v, set }) => (
+  <div className="tabs wrap">
+    {opts.map((x) => (
+      <button key={x} className={x === v ? 'active' : ''} onClick={() => set(x)}>
+        {x}
+      </button>
+    ))}
+  </div>
+);
+const P = ({ l, r, children }) => (
+  <section className="panel">
+    <div className="bt">
+      <h2>{l}</h2>
+      {r}
+    </div>
+    <div className="mt">{children}</div>
+  </section>
+);
+const Stats = ({ items }) => (
+  <div className="stats">
+    {items.map(([n, l, I, c]) => (
+      <div className="stat" key={l}>
+        <span className={'ic ' + c}>
+          <I size={20} />
+        </span>
+        <div>
+          <strong>{n}</strong>
+          <div className="mut">{l}</div>
+        </div>
+      </div>
+    ))}
+  </div>
+);
+const row = (I, a, b, click, right, c = '') => (
+  <button key={a} className="rowlink" onClick={click}>
+    <span className={'ic sm ' + c}>
+      <I size={17} />
+    </span>
+    <div className="grow">
+      <b>{a}</b>
+      <div className="mut">{b}</div>
+    </div>
+    {right}
+    <ChevronRight size={16} />
+  </button>
+);
+const periods = ['1h', '24h', '7d', '30d', '90d', '1yr'];
+
+const root = '/api/monitoring';
+async function api(path, method = 'GET', body) {
+  const res = await fetch(root + path, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data)
+    throw Error(data?.error || 'Monitoring unavailable. Check your connection and sign in again.');
+  return data;
+}
+const date = (x) => (x ? new Date(x).toLocaleString() : 'No checks yet');
+const state = (m) => (
+  <Chip c={{ up: 'good', down: 'bad', pending: 'warn' }[m.state] || 'grey'}>{m.state}</Chip>
+);
+const select = (title, v, items, set) => (
+  <label className="field">
+    {title}
+    <select value={v || ''} onChange={(e) => set(e.target.value)}>
+      {items.map((x) => (
+        <option key={x.id} value={x.id}>
+          {x.name}
+        </option>
+      ))}
+    </select>
+  </label>
+);
+const kinds = {
+  http: 'HTTP',
+  https: 'HTTPS',
+  ping: 'Ping',
+  tcp: 'TCP',
+  dns: 'DNS',
+  tls: 'TLS expiry',
+  keyword: 'Keyword',
+  json: 'JSON',
+  heartbeat: 'Heartbeat',
+  docker: 'Docker',
+};
+function Chart({ id, stamp }) {
+  const [range, set] = useState('24h'),
+    [result, load] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    if (id)
+      api('/services/' + id + '/history?range=' + range)
+        .then((r) => {
+          if (alive) load({ ...r, id });
+        })
+        .catch(() => {
+          if (alive) load({ error: true });
+        });
+    return () => {
+      alive = false;
+    };
+  }, [id, range, stamp]);
+  const r = result?.range === range && result.id === id ? result : null;
+  const points = r?.samples || [],
+    max = Math.max(1, ...points.map((p) => p.responseMs || 0));
+  const scale = [3600, 86400, 604800, 2592000, 7776000, 31536000][periods.indexOf(range)] * 1000;
+  return (
+    <P l="Service performance" r={<Tabs opts={periods} v={range} set={set} />}>
+      {points.length ? (
+        <>
+          <div className="bt">
+            <b>{r.uptime ?? '—'}% uptime</b>
+            <span className="mut">
+              {r.failures} failed / {r.total} observations
+            </span>
+          </div>
+          <div className="chart">
+            <svg viewBox="0 0 680 160" aria-label="Response time by time of check">
+              {[0, 0.5, 1].map((j) => (
+                <g key={j}>
+                  <path d={'M44 ' + (145 - 130 * j) + 'h620'} stroke="var(--edge)" strokeDasharray="4 4" />
+                  <text x="0" y={149 - 130 * j}>
+                    {Math.round(max * j)}
+                  </text>
+                </g>
+              ))}
+              {points.map((p) => {
+                const x = 664 - ((Date.now() - Date.parse(p.at)) / scale) * 620;
+                return (
+                  <rect
+                    key={p.at}
+                    x={Math.max(44, x)}
+                    y={145 - (130 * p.responseMs) / max}
+                    width={3}
+                    height={Math.max(3, (130 * p.responseMs) / max)}
+                    fill={p.state === 'down' ? 'var(--red)' : 'var(--accent)'}
+                  >
+                    <title>
+                      {date(p.at)} · {p.state} · {p.responseMs ?? '—'} ms
+                    </title>
+                  </rect>
+                );
+              })}
+            </svg>
+            <div className="axis">
+              <span>{range} ago · mean ms</span>
+              <span>Now</span>
+            </div>
+          </div>
+          {points
+            .slice(-3)
+            .reverse()
+            .map((p) => (
+              <div key={p.at} className="kv">
+                <span className="mut">{date(p.at)}</span>
+                {state(p)}
+                {p.responseMs ?? '—'} ms
+              </div>
+            ))}
+        </>
+      ) : (
+        <div className="slab">
+          {result?.error
+            ? 'Could not load history'
+            : r
+              ? 'Waiting for the first observation in this period.'
+              : 'Loading history…'}
+        </div>
+      )}
+    </P>
+  );
+}
+function Provider({ s, run }) {
+  const [kind, choose] = useState('ntfy');
+  const old = s.providers.find((p) => p.kind === kind);
+  const [v, set] = useState({}),
+    [changed, change] = useState(false);
+  const rule = {
+    route: 'all',
+    quiet: false,
+    start: 22,
+    end: 7,
+    daily: false,
+    recover: true,
+    override: false,
+    repeat: 0,
+    ...old?.rule,
+    ...v.rule,
+  };
+  function field(k, l, def = '') {
+    return (
+      <label className="field">
+        {l}
+        <input
+          type={
+            ['token', 'server', 'user'].includes(k) &&
+            !(k === 'server' && !['Discord', 'Webhook'].includes(kind))
+              ? 'password'
+              : 'text'
+          }
+          autoComplete="off"
+          value={v[k] ?? def}
+          onChange={(e) => set({ ...v, [k]: e.target.value })}
+        />
+      </label>
+    );
+  }
+  const r = (k, n = false) => ({
+    v: rule[k],
+    set: (x) => set({ ...v, rule: { ...rule, [k]: n ? Number(x) : x } }),
+  });
+  const reuse = !!old && !changed;
+  return (
+    <div className="duo">
+      <P l="Destinations" r={<Chip>{s.providers.length} connected</Chip>}>
+        <div className="providers">
+          {['ntfy', 'Gotify', 'Pushover', 'Telegram', 'Discord', 'Webhook', 'SMTP', 'Home Assistant'].map(
+            (x) => (
+              <button
+                key={x}
+                className={'pick ' + (kind === x ? 'active' : '')}
+                onClick={() => {
+                  choose(x);
+                  set({});
+                  change(false);
+                }}
+              >
+                {x}
+                {s.providers.some((p) => p.kind === x) ? ' ✓' : ''}
+              </button>
+            ),
+          )}
+        </div>
+        {old && (
+          <T
+            l="Replace saved destination"
+            d="Enter all credentials again when replacing."
+            v={changed}
+            set={change}
+          />
+        )}
+        {!reuse && (
+          <div className="pile mt">
+            {kind === 'ntfy' && (
+              <Tabs
+                opts={['Self-hosted', 'ntfy.sh']}
+                v={v.server === 'https://ntfy.sh' ? 'ntfy.sh' : 'Self-hosted'}
+                set={(x) => set({ ...v, server: x === 'ntfy.sh' ? 'https://ntfy.sh' : '' })}
+              />
+            )}
+            {!['Telegram', 'Pushover'].includes(kind) &&
+              field(
+                'server',
+                kind === 'SMTP'
+                  ? 'SMTP host · TLS port 465'
+                  : ['Discord', 'Webhook'].includes(kind)
+                    ? 'Webhook URL'
+                    : 'Server URL · HTTPS',
+              )}
+            {['Pushover', 'SMTP'].includes(kind) && field('user', kind === 'SMTP' ? 'Login' : 'User key')}
+            {kind === 'SMTP' && field('sender', 'From email')}
+            {['ntfy', 'Telegram', 'SMTP'].includes(kind) &&
+              field('topic', { ntfy: 'Topic', Telegram: 'Chat ID', SMTP: 'Recipient email' }[kind])}
+            {kind !== 'Discord' &&
+              field(
+                'token',
+                kind === 'SMTP'
+                  ? 'Password'
+                  : ['ntfy', 'Webhook'].includes(kind)
+                    ? 'Bearer token · optional'
+                    : 'API token',
+              )}
+            <div className="slab">
+              Credentials are encrypted on the server. Use a private topic for sensitive alerts. Saving
+              enables delivery.
+            </div>
+          </div>
+        )}
+        {old && (
+          <>
+            <div className="fl mt wrap">
+              <B
+                onClick={() =>
+                  run(async () => {
+                    const result = await api('/providers/' + encodeURIComponent(kind) + '/test', 'POST', {});
+                    return result.ok ? 'Provider accepted the test' : 'Delivery failed';
+                  })
+                }
+              >
+                Test saved destination
+              </B>
+              <B
+                onClick={() =>
+                  confirm('Disconnect ' + kind + '?') &&
+                  run(() => api('/providers/' + encodeURIComponent(kind), 'DELETE', { revision: s.revision }))
+                }
+              >
+                Disconnect
+              </B>
+            </div>
+            <div className="mut mt">
+              {old.lastResult
+                ? (old.lastResult.ok ? 'Accepted' : 'Failed') + ' · ' + date(old.lastResult.at)
+                : 'No deliveries yet'}
+            </div>
+          </>
+        )}
+      </P>
+      <P l="Delivery rules">
+        <div className="fields">
+          <F l="Route" opts={['all', 'critical', 'recovery']} {...r('route')} />
+          <F l="Repeat · minutes (0 off)" opts={[0, 15, 30, 60]} {...r('repeat', true)} />
+        </div>
+        <T l="Recovery messages" {...r('recover')} />
+        <T l="Quiet hours" d="Server local time" {...r('quiet')} />
+        {rule.quiet && (
+          <>
+            <div className="fields">
+              {['start', 'end'].map((k) => (
+                <F key={k} l={k + ' hour'} opts={Array.from({ length: 24 }, (_, i) => i)} {...r(k, true)} />
+              ))}
+            </div>
+            <T l="Allow critical alerts through" {...r('override')} />
+          </>
+        )}
+        <T l="Daily summary" d="08:00 server time" {...r('daily')} />
+        <div className="mt">
+          <B
+            main
+            onClick={() =>
+              run(async () => {
+                await api('/providers', 'PUT', { kind, revision: s.revision, ...v, rule, reuse });
+                set({});
+                change(false);
+                return 'Destination saved';
+              })
+            }
+          >
+            Save {kind}
+          </B>
+        </div>
+      </P>
+    </div>
+  );
+}
+function Status({ p }) {
+  return (
+    <section className="sheet">
+      <div className="publichead">
+        <div className="big">{p.title}</div>
+        <div className="mt">
+          <Chip c={p.services.some((x) => x.state === 'down') ? 'warn' : 'good'}>
+            {p.services.some((x) => x.state === 'down')
+              ? 'Partial outage'
+              : p.services.length && p.services.every((x) => x.state === 'up')
+                ? 'All services operational'
+                : 'Awaiting checks'}
+          </Chip>
+        </div>
+      </div>
+      <div className="sheethead">
+        {p.notice && <div className="notice warn">{p.notice}</div>}
+        {p.services.map((m, i) => (
+          <div className="kv" key={i}>
+            <b>{m.name}</b>
+            {state(m)}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+export function PublicStatus({ slug }) {
+  const [p, set] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      fetch('/api/status/' + slug)
+        .then((r) => (r.ok ? r.json() : false))
+        .then((x) => alive && set(x))
+        .catch(() => alive && set(false));
+    load();
+    const t = setInterval(load, 60000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [slug]);
+  return (
+    <div className="monRoot">
+      <div className="frame" style={{ maxWidth: 780 }}>
+        {p ? <Status p={p} /> : p === false ? 'Status page unavailable' : 'Loading…'}
+      </div>
+    </div>
+  );
+}
+function Pages({ s, run }) {
+  const [p, set] = useState({ ...s.page, revision: s.revision });
+  const update = (x) => set({ ...p, ...x });
+  const field = (k, l) => <F l={l} v={p[k]} set={(x) => update({ [k]: x })} />;
+  return (
+    <div className="duo">
+      <P l="Page settings">
+        <div className="pile">
+          {field('title', 'Public title')}
+          {field('notice', 'Maintenance notice')}
+        </div>
+        <T
+          l="Publish publicly"
+          d="Anyone with the link can read the selected aliases and states."
+          v={p.published}
+          set={(published) => update({ published })}
+        />
+        {s.services.map((m) => {
+          const a = p.aliases.find((x) => x.id === m.id);
+          return (
+            <div key={m.id}>
+              <T
+                l={m.name}
+                v={!!a}
+                set={(v) =>
+                  update({
+                    aliases: v ? [...p.aliases, { id: m.id, name: '' }] : p.aliases.filter((x) => x !== a),
+                  })
+                }
+              />
+              {a && (
+                <F
+                  l="Public alias"
+                  v={a.name}
+                  set={(name) => update({ aliases: p.aliases.map((x) => (x === a ? { ...a, name } : x)) })}
+                />
+              )}
+            </div>
+          );
+        })}
+        <div className="mt">
+          <B
+            main
+            onClick={() => {
+              if (!p.published || confirm('Publish these aliases, title and notice publicly?'))
+                run(async () => {
+                  const page = await api('/page', 'PUT', p);
+                  set({ ...page, revision: p.revision + 1 });
+                  return 'Page saved';
+                });
+            }}
+          >
+            Save page
+          </B>
+        </div>
+      </P>
+      <div className="pile">
+        <Status
+          p={{
+            ...p,
+            services: p.aliases.map((a) => ({
+              ...a,
+              state: s.services.find((m) => m.id === a.id)?.state || 'unknown',
+            })),
+          }}
+        />
+        <div className="slab">Visitor preview · Keep private details out of public names and notices.</div>
+        {s.page.published && (
+          <a className="tx" target="_blank" rel="noreferrer" href={'/#status/' + s.page.slug}>
+            Open published page ↗
+          </a>
+        )}
+      </div>
+    </div>
+  );
+}
+function Importer({ run }) {
+  const [p, set] = useState(null),
+    [selected, choose] = useState([]);
+  return (
+    <P l="Review a Kuma JSON export">
+      <p className="bodycopy">
+        Review up to 200 monitors. Only matching IPs can be imported. Secrets, notifications and history stay
+        behind. Imported monitors start paused.
+      </p>
+      <input
+        className="mt"
+        type="file"
+        accept=".json"
+        onChange={(e) => {
+          const f = e.target.files[0];
+          if (!f) return;
+          set(null);
+          choose([]);
+          run(async () => {
+            if (f.size > 2000000) throw Error('Choose an export under 2 MB');
+            let data;
+            try {
+              data = JSON.parse(await f.text());
+            } catch {
+              throw Error('Choose a valid JSON file');
+            }
+            const rows = data?.monitorList || data?.monitors;
+            if (!Array.isArray(rows)) throw Error('No monitor list found');
+            const monitorList = rows.map((x) => {
+              let url = x?.url;
+              try {
+                const u = new URL(url);
+                if (u.username || u.password || u.search) url = 'https://invalid.invalid/?redacted';
+              } catch {
+                url = undefined;
+              }
+              return {
+                name: x?.name,
+                type: x?.type,
+                url,
+                hostname: x?.hostname,
+                port: x?.port,
+                method: x?.method,
+                keyword: x?.keyword,
+                interval: x?.interval,
+                maxretries: x?.maxretries,
+                headers: !!(
+                  x?.headers ||
+                  x?.password ||
+                  x?.authPass ||
+                  x?.authUser ||
+                  x?.body ||
+                  (x?.authMethod && x.authMethod !== 'none')
+                ),
+              };
+            });
+            set(await api('/imports/preview', 'POST', { monitorList }));
+            return 'Review the matches below';
+          });
+        }}
+      />
+      {p?.rows?.map((x) =>
+        x.reason ? (
+          <div className="kv" key={x.index}>
+            {x.name}
+            <Chip c="warn">{x.reason}</Chip>
+          </div>
+        ) : (
+          <T
+            key={x.index}
+            l={x.name}
+            d={x.m.kind + ' · ' + x.host}
+            v={selected.includes(x.index)}
+            set={(v) => choose(v ? [...selected, x.index] : selected.filter((i) => i !== x.index))}
+          />
+        ),
+      )}
+      {p?.rows && (
+        <div className="mt">
+          <B
+            main
+            disabled={!selected.length}
+            onClick={() =>
+              run(async () => {
+                set(await api('/imports/' + p.id + '/commit', 'POST', { selected }));
+                return 'Import complete';
+              })
+            }
+          >
+            Import {selected.length} paused
+          </B>
+        </div>
+      )}
+      {p?.added && (
+        <div className="notice good mt">
+          {p.added.length} added. Open Overview to review and enable each check.
+        </div>
+      )}
+    </P>
+  );
+}
+import { useModalA11y } from '../shared/common';
+export default function Monitoring({ onClose, dark, toggle }) {
+  const ref = useModalA11y(onClose);
+  const [s, load] = useState(),
+    [page, show] = useState(0),
+    [error, fail] = useState(''),
+    [message, notify] = useState(''),
+    [busy, wait] = useState(false);
+  const [deviceID, pick] = useState(''),
+    [serviceID, selectService] = useState(''),
+    [incidentID, focus] = useState('');
+  const [q, query] = useState(''),
+    [filter, filterBy] = useState('All'),
+    [policy, change] = useState(),
+    [draft, edit] = useState(),
+    [beat, secret] = useState('');
+  const seq = useRef(0),
+    locked = useRef(false);
+  async function refresh() {
+    const n = ++seq.current;
+    try {
+      const x = await api('/snapshot');
+      if (n === seq.current) load(x);
+    } catch (e) {
+      if (n === seq.current) fail(e.message);
+    }
+  }
+  useEffect(() => {
+    refresh();
+    const t = setInterval(() => {
+      if (!document.hidden && !locked.current && [0, 1, 4, 6].includes(page)) refresh();
+    }, 30000);
+    return () => clearInterval(t);
+  }, [page]);
+  async function run(fn) {
+    if (locked.current) return;
+    locked.current = true;
+    wait(true);
+    fail('');
+    notify('');
+    try {
+      const result = await fn();
+      notify(typeof result === 'string' ? result : 'Saved');
+      await refresh();
+    } catch (e) {
+      fail(e.message);
+    } finally {
+      locked.current = false;
+      wait(false);
+    }
+  }
+  const devices = s?.devices || [],
+    services = s?.services || [],
+    incidents = s?.incidents || [];
+  const host = (id) => devices.find((x) => x.id === id);
+  const d = host(deviceID) || devices[0],
+    m = services.find((x) => x.id === serviceID) || services.find((x) => !x.automatic) || services[0];
+  const open = incidents.filter((i) => i.state === 'open'),
+    incident = incidents.find((i) => i.id === incidentID) || open[0] || incidents[0];
+  const checks = (id) => services.filter((m) => m.deviceID === id);
+  const go = (i) => {
+    if (i === 9) return onClose();
+    notify('');
+    fail('');
+    show(i);
+    ref.current?.scrollTo(0, 0);
+  };
+  const device = (x) => {
+    pick(x.id);
+    change(x.policy);
+    go(2);
+  };
+  const history = (x) => {
+    selectService(x.id);
+    go(4);
+  };
+  const review = (x) => {
+    focus(x.id);
+    go(6);
+  };
+  const editor = (x) => {
+    edit(
+      x || {
+        name: '',
+        kind: 'https',
+        target: '',
+        deviceID: d?.id || '',
+        intervalSeconds: 60,
+        failures: 3,
+        critical: false,
+        enabled: true,
+        condition: '',
+        parentID: null,
+      },
+    );
+    go(3);
+  };
+  const nav = (i) => (i === 2 && d ? device(d) : i === 3 ? editor() : go(i));
+  function field(k, num = false) {
+    return { v: draft[k], set: (x) => edit({ ...draft, [k]: num ? Number(x) : x }) };
+  }
+  const entries = services.map((x) => ({
+    ...x,
+    name: x.name + ' · ' + (host(x.deviceID)?.ip || 'Missing device'),
+  }));
+  const hosts = devices.map((x) => ({ ...x, name: x.name + ' · ' + x.ip + ' / ' + x.networkId }));
+  const deviceSelect = (id, fn) => select('Device', id, hosts, fn);
+  const list = (xs) =>
+    xs.map((x) =>
+      row(
+        Activity,
+        x.name,
+        kinds[x.kind] + ' · ' + (host(x.deviceID)?.ip || 'Missing device'),
+        () => history(x),
+        state(x),
+        x.state === 'down' ? 'bad' : '',
+      ),
+    );
+  const issue = (i) =>
+    row(
+      AlertTriangle,
+      i.name,
+      date(i.openedAt),
+      () => review(i),
+      <Chip c={i.state === 'resolved' ? 'good' : 'bad'}>
+        {i.state === 'resolved'
+          ? 'Resolved'
+          : i.suppressed
+            ? 'Grouped'
+            : i.acknowledgedAt
+              ? 'Acknowledged'
+              : 'Open'}
+      </Chip>,
+      i.state === 'open' ? 'bad' : 'good',
+    );
+  const add = (
+    <B main onClick={() => editor()} disabled={!devices.length}>
+      <Plus size={16} />
+      Add monitor
+    </B>
+  );
+  const empty = <div className="slab">Add a device to your IP inventory to start monitoring.</div>;
+  const noChecks = (
+    <div className="slab">
+      No checks configured. Select a device in Network Watch or add a service monitor.
+    </div>
+  );
+  const alerts = services.filter((x) => x.state === 'down');
+  const warning = devices.filter((x) => !x.policy.trusted);
+  const found = devices.filter(
+    (x) =>
+      (x.name + ' ' + x.ip).toLowerCase().includes(q.toLowerCase()) &&
+      (filter === 'All' ||
+        (filter === 'Attention' && alerts.some((a) => a.deviceID === x.id)) ||
+        (filter === 'Untrusted' && !x.policy.trusted) ||
+        filter.toLowerCase() === x.policy.profile),
+  );
+  const p = policy || d?.policy;
+  function body() {
+    switch (page) {
+      case 0:
+        return (
+          <>
+            <Stats
+              items={[
+                [services.filter((x) => x.state === 'up').length, 'Checks up', HeartPulse, 'good'],
+                [open.length, 'Open incidents', AlertTriangle, open.length ? 'bad' : 'good'],
+                [services.filter((x) => x.state === 'pending').length, 'Pending', Clock, 'warn'],
+                [devices.length, 'Devices', Network, ''],
+              ]}
+            />
+            <div className="split mt">
+              <div className="pile">
+                {m ? (
+                  <>
+                    {select('Service', m.id, entries, selectService)}
+                    <Chart id={m.id} stamp={m.checkedAt} />
+                  </>
+                ) : (
+                  <P l="Start monitoring">
+                    {devices.length ? noChecks : empty}
+                    <div className="mt">
+                      <B onClick={() => go(1)}>Network Watch →</B>
+                    </div>
+                  </P>
+                )}
+              </div>
+              <P l="Needs attention" r={<Chip c={open.length ? 'bad' : 'good'}>{open.length} open</Chip>}>
+                {open.slice(0, 4).map(issue)}
+                {!open.length && <div className="notice good">No open incidents</div>}
+                {row(Shield, 'Review device trust', warning.length + ' untrusted', () => {
+                  filterBy('Untrusted');
+                  go(1);
+                })}
+                {row(Bell, 'Notification settings', s.providers.length + ' destinations', () => go(5))}
+              </P>
+            </div>
+            <P
+              l="Service health"
+              r={
+                <button className="tx" onClick={() => go(1)}>
+                  Network Watch →
+                </button>
+              }
+            >
+              {services.length ? list(services) : noChecks}
+            </P>
+          </>
+        );
+      case 1:
+        return (
+          <section className="sheet">
+            <div className="sheethead bt wrap">
+              <Tabs
+                opts={['All', 'Attention', 'Untrusted', 'Intermittent', 'Ignore']}
+                v={filter}
+                set={filterBy}
+              />
+              <input
+                aria-label="Find device"
+                className="input"
+                placeholder="Find a name or IP"
+                value={q}
+                onChange={(e) => query(e.target.value)}
+              />
+            </div>
+            <div className="list">
+              <table>
+                <thead>
+                  <tr>
+                    {['Device', 'State', 'Profile', 'Trust', 'Checks', 'Last check', ''].map((l) => (
+                      <th key={l}>{l}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {found.map((x) => {
+                    const a = checks(x.id),
+                      last = a
+                        .map((j) => j.checkedAt)
+                        .filter(Boolean)
+                        .sort()
+                        .pop();
+                    return (
+                      <tr key={x.id} className="click" onClick={() => device(x)}>
+                        <td>
+                          <b>{x.name}</b>
+                          <div className="mono mut">
+                            {x.ip} · {x.networkId}
+                          </div>
+                        </td>
+                        <td>
+                          {x.maintenance ? (
+                            <Chip>Maintenance</Chip>
+                          ) : (
+                            state(
+                              a.find((j) => j.state === 'down') ||
+                                a.find((j) => j.automatic && j.enabled) ||
+                                a.find((j) => j.enabled) || { state: 'unmonitored' },
+                            )
+                          )}
+                        </td>
+                        <td>{x.policy.profile}</td>
+                        <td>{x.policy.trusted ? 'Trusted' : 'Review'}</td>
+                        <td>{a.length}</td>
+                        <td>{date(last)}</td>
+                        <td>
+                          <button className="tx">Manage →</button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <div className="sheethead mut">
+              {found.length} of {devices.length} inventory devices · Discovery remains available in Tools →
+              Network Watch.
+            </div>
+          </section>
+        );
+      case 2:
+        return !d ? (
+          empty
+        ) : (
+          <div className="split">
+            <P l="Monitoring profile" r={<Chip>{d.ip}</Chip>}>
+              {deviceSelect(d.id, (id) => device(host(id)))}
+              {['always', 'intermittent', 'ignore'].map((mode, i) => (
+                <button
+                  key={mode}
+                  className={'choice mt ' + (p.profile === mode ? 'active' : '')}
+                  onClick={() => change({ ...p, profile: mode })}
+                >
+                  <span>
+                    {['Always on', 'Intermittent', 'Ignore'][i]}
+                    <small>
+                      {
+                        [
+                          'Alert after consecutive ping failures.',
+                          'Record presence without offline alerts.',
+                          'Skip device checks. Service checks continue.',
+                        ][i]
+                      }
+                    </small>
+                  </span>
+                </button>
+              ))}
+              {p.profile !== 'ignore' && (
+                <div className="fields mt">
+                  <F
+                    l="Interval · seconds"
+                    opts={[30, 60, 300, 900]}
+                    v={p.intervalSeconds}
+                    set={(x) => change({ ...p, intervalSeconds: +x })}
+                  />
+                  <F
+                    l="Consecutive failures"
+                    opts={[1, 2, 3, 5, 10]}
+                    v={p.failures}
+                    set={(x) => change({ ...p, failures: +x })}
+                  />
+                </div>
+              )}
+              <T
+                l="Trusted device"
+                d="Keep trust separate from availability."
+                v={p.trusted}
+                set={(trusted) => change({ ...p, trusted })}
+              />
+              <T
+                l="Maintenance mode"
+                d="Pause alerts while continuing checks. Inventory maintenance also applies."
+                v={p.maintenance}
+                set={(maintenance) => change({ ...p, maintenance })}
+              />
+              <div className="fl mt wrap">
+                <B
+                  main
+                  onClick={() =>
+                    run(async () => {
+                      change(await api('/devices/' + d.id + '/policy', 'PATCH', p));
+                      return 'Preferences saved';
+                    })
+                  }
+                >
+                  Save preferences
+                </B>
+                <B
+                  onClick={async () => {
+                    const x = await api('/snapshot').catch(() => null);
+                    if (x) {
+                      load(x);
+                      change(x.devices.find((y) => y.id === d.id)?.policy);
+                    }
+                  }}
+                >
+                  Reload saved
+                </B>
+              </div>
+            </P>
+            <div className="pile">
+              <P l={d.name}>
+                {list(checks(d.id))}
+                <div className="mt">{add}</div>
+              </P>
+              <P l="Alert delivery">
+                {row(Bell, 'Routing rules', s.providers.length + ' destinations', () => go(5))}
+              </P>
+            </div>
+          </div>
+        );
+      case 3:
+        return !devices.length ? (
+          empty
+        ) : !draft ? null : (
+          <div className="split">
+            <P
+              l={draft.id ? 'Edit monitor' : 'New service'}
+              r={
+                <button className="tx" onClick={() => editor()}>
+                  Start new
+                </button>
+              }
+            >
+              <div className="fields">
+                <F l="Monitor name" {...field('name')} />
+                {deviceSelect(draft.deviceID, field('deviceID').set)}
+              </div>
+              <div className="providers mt">
+                {Object.keys(kinds).map((k) => (
+                  <button
+                    key={k}
+                    disabled={k === 'docker' && !s.docker}
+                    className={'pick ' + (draft.kind === k ? 'active' : '')}
+                    onClick={() =>
+                      edit({
+                        ...draft,
+                        kind: k,
+                        target: k === 'ping' ? host(draft.deviceID)?.ip || '' : '',
+                        condition: k === 'tls' ? '14' : '',
+                      })
+                    }
+                  >
+                    {kinds[k]}
+                  </button>
+                ))}
+              </div>
+              <div className="pile mt">
+                {draft.kind === 'heartbeat' ? (
+                  <div className="slab">
+                    A new heartbeat issues a bearer token once. Send a POST before each interval expires.
+                  </div>
+                ) : (
+                  <F
+                    l={
+                      {
+                        tcp: 'Port on linked device',
+                        ping: 'Hostname or IPv4',
+                        dns: 'Name to resolve using the linked device',
+                        tls: 'Hostname · port 443',
+                        docker: 'Local container name',
+                      }[draft.kind] || 'URL · no credentials or query parameters'
+                    }
+                    {...field('target')}
+                  />
+                )}
+                {['keyword', 'tls', 'json'].includes(draft.kind) && (
+                  <F
+                    l={
+                      {
+                        tls: 'Minimum days remaining',
+                        keyword: 'Required text',
+                        json: 'JSON path=value · e.g. status=ok',
+                      }[draft.kind]
+                    }
+                    {...field('condition')}
+                  />
+                )}
+                <div className="fields">
+                  <F l="Interval · seconds" {...field('intervalSeconds', true)} />
+                  <F l="Consecutive failures" {...field('failures', true)} />
+                </div>
+                {select(
+                  'Suppress alerts when parent is down',
+                  draft.parentID,
+                  [{ id: '', name: 'None' }, ...entries.filter((x) => x.id !== draft.id)],
+                  (x) => field('parentID').set(x || null),
+                )}
+              </div>
+              <T l="Critical service" {...field('critical')} />
+              <T l="Enabled" {...field('enabled')} />
+            </P>
+            <P l="Check preview" r={<Chip>{kinds[draft.kind]}</Chip>}>
+              <div className="slab">
+                <b>{draft.name || 'New service'}</b>
+                <br />
+                {host(draft.deviceID)?.ip} · Every {draft.intervalSeconds} seconds
+                <br />
+                Alert after {draft.failures} failures
+              </div>
+              <div className="pile mt">
+                {draft.kind !== 'heartbeat' && (
+                  <B
+                    onClick={() =>
+                      run(async () => {
+                        const r = await api('/services/test', 'POST', draft);
+                        return r.detail + ' · ' + (r.responseMs ?? '—') + ' ms';
+                      })
+                    }
+                  >
+                    Run check now
+                  </B>
+                )}
+                <B
+                  main
+                  onClick={() =>
+                    run(async () => {
+                      const r = await api(
+                        '/services' + (draft.id ? '/' + draft.id : ''),
+                        draft.id ? 'PATCH' : 'POST',
+                        draft,
+                      );
+                      if (r.secret)
+                        secret('POST /api/heartbeat/' + r.id + ' · Authorization: Bearer ' + r.secret);
+                      history(r);
+                      return 'Monitor saved';
+                    })
+                  }
+                >
+                  Save monitor
+                </B>
+                {draft.id && (
+                  <B
+                    onClick={() =>
+                      confirm('Delete this monitor and its history?') &&
+                      run(async () => {
+                        await api('/services/' + draft.id, 'DELETE', { revision: draft.revision });
+                        go(0);
+                        return 'Monitor deleted';
+                      })
+                    }
+                  >
+                    Delete monitor
+                  </B>
+                )}
+              </div>
+            </P>
+          </div>
+        );
+      case 4:
+        return !m ? (
+          noChecks
+        ) : (
+          <div className="pile">
+            {select('Service', m.id, entries, selectService)}
+            <div className="split">
+              <Chart id={m.id} stamp={m.checkedAt} />
+              <P l="Latest result" r={state(m)}>
+                <div className="slab">
+                  {m.detail || 'No result yet'} · {date(m.checkedAt)}
+                </div>
+                {host(m.deviceID) &&
+                  row(Server, host(m.deviceID).name, host(m.deviceID).ip, () => device(host(m.deviceID)))}
+                {!m.automatic && row(Settings, 'Edit monitor', kinds[m.kind], () => editor(m))}
+                {incidents
+                  .filter((i) => i.serviceID === m.id)
+                  .slice(0, 5)
+                  .map(issue)}
+              </P>
+            </div>
+          </div>
+        );
+      case 5:
+        return <Provider s={s} run={run} />;
+      case 6:
+        return !incident ? (
+          <P l="Incidents">
+            <div className="slab">No incidents recorded.</div>
+          </P>
+        ) : (
+          <div className="split">
+            <div className="pile">
+              <P
+                l={incident.name}
+                r={<Chip c={incident.state === 'open' ? 'bad' : 'good'}>{incident.state}</Chip>}
+              >
+                {incident.state === 'open' && (
+                  <div className="fl wrap">
+                    {[
+                      'acknowledge',
+                      Date.parse(incident.silencedUntil) > Date.now() ? 'resume' : 'silence',
+                    ].map((action) => (
+                      <B
+                        key={action}
+                        main={action === 'acknowledge'}
+                        disabled={action === 'acknowledge' && incident.acknowledgedAt}
+                        onClick={() =>
+                          run(() =>
+                            api('/incidents/' + incident.id + '/actions', 'POST', {
+                              revision: incident.revision,
+                              action,
+                              silencedUntil: new Date(Date.now() + 3600000).toISOString(),
+                            }),
+                          )
+                        }
+                      >
+                        {action === 'acknowledge'
+                          ? incident.acknowledgedAt
+                            ? 'Acknowledged'
+                            : 'Acknowledge'
+                          : action === 'resume'
+                            ? 'Resume alerts'
+                            : 'Silence 1 hour'}
+                      </B>
+                    ))}
+                  </div>
+                )}
+                {services.some((x) => x.id === incident.serviceID) &&
+                  row(LineChart, 'Service history', 'View checks', () => history({ id: incident.serviceID }))}
+              </P>
+              <P l="Incident timeline">
+                {incident.events.map((e, i) => (
+                  <div key={i} className="timeline">
+                    <span className="ic sm">
+                      <Activity size={16} />
+                    </span>
+                    <div>
+                      <b>{e.message}</b>
+                      <div className="mut">{date(e.at)}</div>
+                    </div>
+                  </div>
+                ))}
+              </P>
+            </div>
+            <P l="All incidents">{incidents.map(issue)}</P>
+          </div>
+        );
+      case 7:
+        return <Pages s={s} run={run} />;
+      case 8:
+        return <Importer run={run} />;
+    }
+  }
+  return (
+    <div
+      ref={ref}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Monitoring"
+      tabIndex={-1}
+      className="monRoot monModal"
+    >
+      <div className="shell">
+        <aside className="rail">
+          <div className="brand">
+            <span className="brandmark">
+              <Network size={20} />
+            </span>
+            IP Manager
+          </div>
+          <nav>
+            {names.map((n, i) => {
+              const I = icons[i];
+              return (
+                <React.Fragment key={n}>
+                  {[0, 5, 8].includes(i) && (
+                    <div className="kicker">{i === 0 ? 'Monitoring' : i === 5 ? 'Response' : 'Tools'}</div>
+                  )}
+                  <button className={'navitem ' + (page === i ? 'active' : '')} onClick={() => nav(i)}>
+                    <I size={17} />
+                    {n}
+                  </button>
+                </React.Fragment>
+              );
+            })}
+          </nav>
+        </aside>
+        <main style={{ minWidth: 0 }}>
+          <header className="topbar">
+            <div className="crumb">
+              Monitoring <ChevronRight size={14} />
+              {names[page]}
+            </div>
+            <select
+              aria-label="Screen"
+              className="mobilemenu input"
+              value={page}
+              onChange={(e) => nav(+e.target.value)}
+            >
+              {names.map((n, i) => (
+                <option key={n} value={i}>
+                  {n}
+                </option>
+              ))}
+            </select>
+            <div className="fl">
+              <button aria-label="Refresh" onClick={refresh}>
+                <RefreshCw size={17} />
+              </button>
+              <button aria-label="Switch theme" onClick={toggle}>
+                {dark ? <Sun size={18} /> : <Moon size={18} />}
+              </button>
+              <B onClick={onClose}>Close</B>
+            </div>
+          </header>
+          <div className="frame">
+            <div className="heading bt wrap">
+              <div>
+                <h1>
+                  {
+                    [
+                      'Monitoring overview',
+                      'Network Watch',
+                      'Device monitoring',
+                      'Service monitor',
+                      'Service history',
+                      'Notifications',
+                      'Incident details',
+                      'Status pages',
+                      'Import from Uptime Kuma',
+                    ][page]
+                  }
+                </h1>
+                <p className="hint">{page === 0 ? 'Last refreshed · ' + date(s?.observedAt) : desc[page]}</p>
+              </div>
+              {[0, 1].includes(page) && add}
+            </div>
+            {beat && (
+              <div className="notice warn mt" style={{ overflowWrap: 'anywhere' }}>
+                Save this token now. It is shown once. {beat}{' '}
+                <button className="tx" onClick={() => secret('')}>
+                  Dismiss
+                </button>
+              </div>
+            )}
+            {s ? (
+              <fieldset disabled={busy} style={{ minWidth: 0 }}>
+                {body()}
+              </fieldset>
+            ) : (
+              !error && 'Loading…'
+            )}
+            {(busy || message || error) && (
+              <div
+                role="status"
+                className={'notice mt ' + (error ? 'bad' : 'good')}
+                style={{ position: 'sticky', bottom: 10, zIndex: 2 }}
+              >
+                {busy ? 'Working…' : error || message}{' '}
+                {!busy && (
+                  <button
+                    className="tx"
+                    onClick={() => {
+                      notify('');
+                      fail('');
+                      refresh();
+                    }}
+                  >
+                    Dismiss
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}

@@ -37,6 +37,7 @@ const SESSION_ONLY_PREFIXES = [
 function allRoutes() {
   const files = [
     path.join(ROOT, 'server', 'index.js'),
+    path.join(ROOT, 'server', 'routes', 'monitoring.js'),
     path.join(ROOT, 'server', 'routes', 'domains.js'),
     path.join(ROOT, 'server', 'routes', 'backup.js'),
   ];

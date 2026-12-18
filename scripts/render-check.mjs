@@ -24,6 +24,7 @@ import path from 'path';
 const require = createRequire(import.meta.url);
 
 const PROPS = {
+  Monitoring:           { onClose(){},toggle(){},dark:false },
   HelpModal:            { onClose(){} },
   BackupCloudSection:   {},
   ImportModal:          { networkConfig:{ subnet:'192.168.0', dhcpEnabled:true, dhcpStart:'192.168.0.100', dhcpEnd:'192.168.0.200', staticStart:1, staticEnd:99 }, onImport(){}, onClose(){} },
@@ -61,5 +62,5 @@ for (const name of Object.keys(PROPS)) {
     fs.rmSync(outfile, { force: true });
   }
 }
-console.log(failures ? `\n  ${failures} modal(s) failed to render` : '\n  All 8 modals render.');
+console.log(failures ? `\n  ${failures} modal(s) failed to render` : '\n  All '+Object.keys(PROPS).length+' modals render.');
 process.exit(failures ? 1 : 0);

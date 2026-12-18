@@ -1,32 +1,19 @@
 # IP Address Manager roadmap
 
-**Current release [v2.21.5](https://github.com/xy-io/ip-manager/releases/tag/v2.21.5)** · Updated 18 December 2026
+**Current release [v2.22.0](https://github.com/xy-io/ip-manager/releases/tag/v2.22.0)** · Updated 18 December 2026
 
-From v2.21.5, Settings → Updates shows six stages and a timestamped log. An independent service keeps working if the tab closes. Reopen Updates after signing in to see the result. The app checks the running version before showing success and confirms recovery before reporting a rollback.
+Open **Monitoring** above the IP cards to add service checks, review incidents and send alerts through ntfy or another destination. Checks and publishing start off. Existing IP cards and the discovery ledger stay in place.
 
 See the [upgrade and recovery instructions](https://github.com/xy-io/ip-manager/wiki/Updating) and the [Word roadmap](https://ip-manager.app/IP_Manager_Roadmap.docx). Four optional registrars remain supported. Multiple accounts per provider remain under consideration.
 
 ## Proposed releases
 
+The monitoring work originally spread across three releases is combined in v2.22.0. [Monitoring guide](https://github.com/xy-io/ip-manager/wiki/Monitoring)
+
+- **v2.23.0** · Improve monitoring from field feedback. Priorities include richer dependency views, more import formats, new-device alerts and parity with the native client.
+- **v2.24.0** · Evaluate long-term history storage, external probes and additional integrations after measuring server load.
+
 Targets may change. No release dates are set.
-
-| Target | Focus | What users should see |
-| --- | --- | --- |
-| **v2.22.0** | Network Watch phase 2 | Optional alerts tailored to each device |
-| **v2.23.0** | Network Watch phase 3 | One incident for a shared outage, with affected devices listed |
-
-### v2.22.0 — Optional Network Watch alerts
-
-[Network Watch](https://github.com/xy-io/ip-manager/wiki/Network-Watch) has recorded device history since v2.11.0. Adding a discovered device to inventory shipped in v2.15.0. The next step is to let users decide which changes warrant a notification.
-
-- Keep new alerts off by default. Let users mark trusted devices and opt into new-device notices.
-- Set expectations per device — always on, intermittent or ignored. Respect maintenance mode and allow a configurable number of consecutive failed checks before alerting.
-- Offer severity levels, per-device notification preferences and a daily summary.
-
-### v2.23.0 — Group related outages
-
-- Use topology dependencies to identify a likely common cause. If a switch goes offline, send one incident listing the affected devices and suppress duplicate alerts for that outage.
-- Explore using device history to distinguish an unusual outage from a laptop's normal absence.
 
 ## Ongoing engineering work
 
@@ -57,6 +44,7 @@ See the [changelog](./CHANGELOG.md) for full release notes.
 
 | Version | Feature |
 |---------|---------|
+| v2.22.0 | Device profiles, service checks, incidents, ntfy and other destinations, status pages and Kuma import |
 | v2.21.5 | Independent web updates, reconnectable progress, verified version and recovery |
 | v2.21.4 | Runtime verification, checkout checks, shortcut repair and disk usage reporting |
 | v2.21.3 | Separate publishing sources, sparse server checkout, Node 22 and smaller spreadsheet download |

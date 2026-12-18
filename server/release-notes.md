@@ -1,3 +1,11 @@
+## v2.22.0 — Device and service monitoring
+
+Open **Monitoring** above the IP cards to add service checks, review incidents and send alerts through ntfy or another destination. Checks and publishing start off. Existing IP cards and the discovery ledger stay in place.
+
+[Monitoring guide](https://github.com/xy-io/ip-manager/wiki/Monitoring)
+
+---
+
 ## v2.21.5 — Browser updates that survive a restart
 
 From v2.21.5, Settings → Updates shows six stages and a timestamped log. An independent service keeps working if the tab closes. Reopen Updates after signing in to see the result. The app checks the running version before showing success and confirms recovery before reporting a rollback.
@@ -19,11 +27,3 @@ After upgrading, run `bash /opt/ip-manager/scripts/update.sh --check` as root. T
 New installations fetch only the application and its build files. The full wiki and marketing website now live outside the app repository. The changelog and recent What’s New summaries remain available locally.
 
 Older launchers can leave a migration incomplete. See the [upgrade and recovery guide](https://github.com/xy-io/ip-manager/wiki/Updating) before updating.
-
----
-
-## v2.21.2 — Four registrars and clearer public lookups
-
-Open **Tools → Domains → Registrar settings** to connect Amazon Route 53 Domains, Namecheap or Porkbun alongside Cloudflare. Each connection has its own daily sync, import review and automatic import setting. Existing Cloudflare links stay in place. Manual tracking uses free public registry lookups without an account.
-
-Use HTTPS to connect. Select a registrar to see its requirements.

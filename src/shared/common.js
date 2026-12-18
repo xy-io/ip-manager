@@ -15,7 +15,7 @@ export const loadXLSX = () => {
   return xlsxPromise;
 };
 
-export const APP_VERSION = 'v2.21.5';
+export const APP_VERSION = 'v2.22.0';
 
 // Default network configuration (overridden by Settings modal / localStorage)
 

@@ -42,3 +42,7 @@ The following are **out of scope**:
 - Do not expose port 80 directly to the internet — keep the app behind your firewall or a VPN (e.g. Tailscale)
 - The API server listens on `127.0.0.1:3001` and is only accessible via the Nginx proxy — do not change this
 - rclone credentials stored in `server/rclone.conf` are mode `600` and owned by `www-data`
+
+## Monitoring
+
+Keep the administrative UI private. Monitoring targets and notification destinations are privileged settings. Use only trusted endpoints, protect the database and its matching encryption key, and rotate credentials if either is exposed. Publishing a status page is optional. Review its public aliases, title and notice before sharing the link. Treat heartbeat tokens as secrets.

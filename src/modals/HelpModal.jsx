@@ -17,6 +17,7 @@ function HelpModal({ onClose }) {
     { id: 'hostgroup',  label: 'Multiple IPs per Host' },
     { id: 'arp',        label: 'ARP Scan' },
     { id: 'ping',       label: 'Ping / Reachability' },
+    { id: 'monitoring', label: 'Monitoring' },
     { id: 'health',     label: 'Service Health' },
     { id: 'presence',   label: 'ARP & Presence' },
     { id: 'cidr',       label: 'CIDR Calculator' },
@@ -362,6 +363,18 @@ function HelpModal({ onClose }) {
       </div>
     ),
 
+    monitoring: (
+      <div>
+        <H2>Monitoring</H2>
+        <P>On a server installation, open Monitoring above the IP cards. Use Network Watch there to set device preferences. The discovery ledger remains under Tools.</P>
+        <H3>Choose your checks</H3>
+        <P>Choose Always on to alert after consecutive failures, Intermittent to record presence silently, or Ignore to skip device checks. Add service monitors separately. Choose a parent to suppress related alerts during an outage.</P>
+        <H3>Manage alerts</H3>
+        <P>Under Monitoring → Notifications, save a destination and test delivery. Settings → Notifications continues to handle existing application events. Acknowledging an incident stops reminders while checks continue.</P>
+        <P>Status pages start private. Review public names before publishing. Imported Kuma checks start paused.</P>
+        <a className="text-indigo-600" href="https://github.com/xy-io/ip-manager/wiki/Monitoring" target="_blank" rel="noreferrer">Monitoring guide ↗</a>
+      </div>
+    ),
     health: (
       <div>
         <H2>Service Health</H2>
@@ -620,6 +633,7 @@ function HelpModal({ onClose }) {
         <P>IP Address Manager can check for new versions and update itself directly from the browser — no terminal access to the LXC required.</P>
 
         <H3>Checking for updates</H3>
+        <P>The release log shows the latest three summaries. Choose All releases on GitHub for older versions.</P>
         <P>Open <strong>Settings → Updates</strong>. The app checks GitHub for the latest release and compares it against the installed version. If you're up to date, a green <Badge color="green">Up to date</Badge> badge is shown alongside the installed version number. If a newer release is available, an amber <Badge color="amber">Update available</Badge> badge appears — and an amber dot shows on the Settings gear icon in the toolbar so you can see it without opening Settings.</P>
 
         <H3>Installing an update</H3>

@@ -524,6 +524,9 @@ const {
 // ── Protected routes ──────────────────────────────────────────────────────────
 // Everything below requires either a valid session cookie or a valid API key.
 
+const monitoring = require('./routes/monitoring');
+monitoring.publicEndpoints(app);
+
 // Lockout: block all non-/auth/ routes when default credentials are in use.
 // /auth/ routes are registered above this point and are unaffected.
 app.use('/api', (req, res, next) => {
@@ -559,6 +562,8 @@ app.use('/api', (req, res, next) => {
     'Sign in, or supply a valid API key in the X-API-Key header.');
 });
 
+monitoring.mount(app);
+
 // Health check — used by the React app to detect API mode
 app.get('/api/health', (req, res) => {
   res.json({ ok: true, mode: 'sqlite' });
@@ -575,9 +580,11 @@ app.get('/api/capabilities', (req, res) => {
     // existing changed shape, so this stays a minor bump — but a client that
     // pinned "1.0" had no way to tell a v2.3.0 server from a v2.15.1 one.
     // `capabilities` remains the reliable feature test.
-    apiVersion: '1.2',
+    apiVersion: '1.3',
     serverVersion: APP_VERSION,
     capabilities: {
+      monitoring:        true,
+      incidents:         true,
       inventory:         true,
       networks:          true,
       ping:              true,

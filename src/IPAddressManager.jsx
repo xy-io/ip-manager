@@ -18,6 +18,7 @@ import { loadXLSX, APP_VERSION, useModalA11y, matchesStatusFilter, countsAsOffli
 const HelpModal = lazy(() => import('./modals/HelpModal'));
 const BackupCloudSection = lazy(() => import('./modals/BackupCloudSection'));
 const ImportModal = lazy(() => import('./modals/ImportModal'));
+const Monitoring = lazy(() => import('./modals/Monitoring'));
 const DomainsView = lazy(() => import('./modals/DomainsView'));
 const ARPScanModal = lazy(() => import('./modals/ARPScanModal'));
 const ProxmoxImportModal = lazy(() => import('./modals/ProxmoxImportModal'));
@@ -2244,8 +2245,8 @@ function UpdatesTab() {
       {/* Release log */}
       {entries && entries.length > 0 && (
         <div className="space-y-2">
-          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Release Log</p>
-          {entries.map((entry, idx) => (
+          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Release Log · <a className="text-indigo-600" href="https://github.com/xy-io/ip-manager/releases" target="_blank" rel="noreferrer">All releases on GitHub ↗</a></p>
+          {entries.slice(0,3).map((entry, idx) => (
             <div key={entry.version} className="border border-slate-200 rounded-xl overflow-hidden">
               <button
                 className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-slate-50 transition-colors"
@@ -5203,6 +5204,17 @@ export default function IPAddressManager() {
   // Unrecognised devices only — randomised phone MACs are deliberately excluded,
   // so the badge means "something worth a look" rather than "a phone reconnected".
   const [watchUnknown, setWatchUnknown] = useState(0);
+  const [showMonitoring,setShowMonitoring]=useState(false);
+  const [monitorCount,setMonitorCount]=useState(null);
+  useEffect(()=>{
+    if(persistMode!=='api'||showMonitoring)return;
+    let done=false;
+    const load=()=>{if(!document.hidden) fetch('/api/monitoring/snapshot').then(r=>r.ok?r.json():null).then(x=>{
+      if(!done)setMonitorCount(x?.services?.length?x.incidents.filter(i=>i.state==='open').length:null)
+    }).catch(()=>{if(!done)setMonitorCount(null)})};
+    load();const timer=setInterval(load,60000);
+    return ()=>{done=true;clearInterval(timer)};
+  },[persistMode,showMonitoring]);
   const [showDomains, setShowDomains] = useState(false);
   const [domains, setDomains] = useState([]);
   const [showToolsMenu, setShowToolsMenu] = useState(false);
@@ -6406,6 +6418,7 @@ export default function IPAddressManager() {
       )}
 
       {/* Domains View */}
+      {showMonitoring && <ModalSuspense><Monitoring onClose={()=>setShowMonitoring(false)} dark={darkMode} toggle={()=>setTheme(darkMode?'light':'dark')}/></ModalSuspense>}
       {showDomains && <ModalSuspense><DomainsView initialSettings={showDomains === 'registrar'} onClose={() => { setShowDomains(false); fetchDomains(); }} /></ModalSuspense>}
 
       {/* QR Code Modal */}
@@ -7145,6 +7158,9 @@ export default function IPAddressManager() {
         </p>
       </div>
 
+      {persistMode==='api' && <div className="max-w-7xl mx-auto px-4 mb-3 flex justify-end">
+        <button className="rounded-xl border border-slate-200 bg-white text-indigo-600 px-3 py-2 text-xs font-semibold" onClick={()=>setShowMonitoring(true)}>Monitoring {monitorCount!==null && (' · '+monitorCount+' open incidents')} →</button>
+      </div>}
       {/* Ping warning — shown when fping is unavailable */}
       {pingWarning && (
         <div className="max-w-7xl mx-auto px-4 mb-2">
