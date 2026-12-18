@@ -1,3 +1,4 @@
+import UpdateProgress from './UpdateProgress';
 import DashboardTools from './DashboardTools';
 import { attentionFor, scanLabel, recentlyChanged } from './shared/dashboard';
 import DeviceList from './DeviceList';
@@ -2148,13 +2149,6 @@ function UpdatesTab() {
   const [entries,      setEntries]      = useState(null);
   const [expanded,     setExpanded]     = useState(null);
 
-  // Update process state
-  const [updatePhase,  setUpdatePhase]  = useState('idle'); // idle | running | restarting | done | failed | rolledback
-  const [steps,        setSteps]        = useState([]);     // [{n, total, label, status}]
-  const [logs,         setLogs]         = useState([]);
-  const [errorMsg,     setErrorMsg]     = useState('');
-  const [showLog,      setShowLog]      = useState(false);
-
   const doVersionCheck = (force = false) => {
     setChecking(true); setVersionError(null);
     fetch(`/api/version-check${force ? '?force=1' : ''}`, { credentials: 'include' })
@@ -2171,96 +2165,7 @@ function UpdatesTab() {
       .then(d => { if (!d.error) { setEntries(d.entries || []); if (d.entries?.[0]) setExpanded(d.entries[0].version); } });
   }, []);
 
-  // SSE-based update progress
-  const startUpdate = async () => {
-    setUpdatePhase('running');
-    setSteps([]); setLogs([]); setErrorMsg(''); setShowLog(false);
-
-    const updateStartedAt = new Date().toISOString();
-
-    const startRes = await fetch('/api/update/start', { method: 'POST', credentials: 'include' });
-    if (!startRes.ok) {
-      const e = await startRes.json().catch(() => ({}));
-      setUpdatePhase('failed'); setErrorMsg(e.error || 'Could not start update'); return;
-    }
-
-    const es = new EventSource('/api/update/stream');
-
-    // Start a poll that waits for a result whose timestamp is NEWER than when
-    // this update run started. This prevents the poll from accepting a stale
-    // result from a previous update run if the SSE connection drops early.
-    const startResultPoll = () => {
-      const poll = setInterval(async () => {
-        try {
-          const r = await fetch('/api/update/result', { credentials: 'include' });
-          if (!r.ok) return; // server not up yet — keep polling
-          const result = await r.json();
-          // Only accept a result that belongs to this update run
-          if (!result || !result.timestamp || result.timestamp <= updateStartedAt) return;
-          clearInterval(poll);
-          setSteps(prev => prev.map(s => ({ ...s, status: 'done' })));
-          setUpdatePhase(result.status === 'success' ? 'done' : 'failed');
-          if (result.status !== 'success') setErrorMsg(result.message || 'Update failed');
-          doVersionCheck(true);
-        } catch { /* still restarting — keep polling */ }
-      }, 2000);
-    };
-
-    es.onmessage = (e) => {
-      const line = e.data;
-      if (line.startsWith(':')) return; // SSE keepalive comment — ignore
-      if (line.startsWith('STEP:')) {
-        const [, n, total, label] = line.split(':');
-        setSteps(prev => {
-          const next = [...prev];
-          // mark previous step done
-          if (next.length > 0) next[next.length - 1] = { ...next[next.length - 1], status: 'done' };
-          next.push({ n: Number(n), total: Number(total), label, status: 'active' });
-          return next;
-        });
-      } else if (line.startsWith('LOG:') || line.startsWith('OK:')) {
-        setLogs(prev => [...prev, line.replace(/^(LOG:|OK:)/, '')]);
-      } else if (line.startsWith('RESTARTING:')) {
-        setUpdatePhase('restarting');
-        setSteps(prev => prev.map((s, i) => i === prev.length - 1 ? { ...s, status: 'active' } : s));
-        es.close();
-        startResultPoll();
-      } else if (line.startsWith('SUCCESS:')) {
-        setSteps(prev => prev.map(s => ({ ...s, status: 'done' })));
-        setUpdatePhase('done');
-        es.close();
-        doVersionCheck(true);
-      } else if (line.startsWith('FAIL:')) {
-        setErrorMsg(line.replace('FAIL:', ''));
-        setUpdatePhase('failed');
-        es.close();
-      } else if (line.startsWith('ROLLBACK:')) {
-        setUpdatePhase('rolledback');
-        setLogs(prev => [...prev, line.replace('ROLLBACK:', '⟳ ')]);
-      } else if (line.startsWith('ROLLBACK_DONE:')) {
-        setLogs(prev => [...prev, '✓ Rolled back to previous version']);
-        startResultPoll();
-      } else if (line.startsWith('DONE:')) {
-        es.close();
-      }
-    };
-
-    es.onerror = () => {
-      // Connection dropped — server may be restarting or Nginx timed out
-      es.close();
-      if (updatePhase !== 'done' && updatePhase !== 'failed') {
-        setUpdatePhase('restarting');
-        startResultPoll();
-      }
-    };
-  };
-
   const updateAvailable = versionInfo?.updateAvailable;
-  // Progress: count done steps + 0.5 for the currently-active step so the bar
-  // advances visibly as soon as each step starts, not only when it finishes.
-  const progressPct = steps.length > 0
-    ? Math.round(((steps.filter(s => s.status === 'done').length + (steps.some(s => s.status === 'active') ? 0.5 : 0)) / steps[0].total) * 100)
-    : 0;
 
   function renderBody(body) {
     if (!body) return null;
@@ -2276,10 +2181,10 @@ function UpdatesTab() {
     <div className="space-y-6">
       <div>
         <h3 className="text-base font-semibold text-slate-800 mb-1">Updates</h3>
-        <p className="text-xs text-slate-500">Check for new versions and update directly from the browser. Your data is never modified during an update. If anything goes wrong the app automatically rolls back to the working version.</p>
+        <p className="text-xs text-slate-500">Check for new releases and review the latest browser update.</p>
       </div>
 
-      {/* Version card */}
+      <UpdateProgress release={versionError || checking ? null : versionInfo} onRefresh={doVersionCheck}>
       <div className="border border-slate-200 rounded-xl p-4 space-y-3">
         <div className="flex items-center justify-between">
           <div>
@@ -2334,115 +2239,7 @@ function UpdatesTab() {
         )}
       </div>
 
-      {/* Update available banner + action */}
-      {updateAvailable && updatePhase === 'idle' && (
-        <div className="border border-amber-200 bg-amber-50 rounded-xl p-4 space-y-3">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-sm font-semibold text-amber-800">{versionInfo.latest} is available</p>
-              <p className="text-xs text-amber-700 mt-0.5">Click Update to install it now. The app will restart automatically — this takes about 30–60 seconds.</p>
-            </div>
-            <a href={versionInfo.releaseUrl} target="_blank" rel="noopener noreferrer"
-               className="text-xs text-amber-600 hover:text-amber-800 underline underline-offset-2 whitespace-nowrap flex-shrink-0">
-              Release notes ↗
-            </a>
-          </div>
-          <div className="flex items-center gap-3">
-            <button onClick={startUpdate}
-              className="flex items-center gap-2 px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold rounded-lg transition-colors">
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
-              </svg>
-              Update now
-            </button>
-            <span className="text-xs text-amber-600">Or run <code className="font-mono bg-amber-100 px-1 py-0.5 rounded">ip-manager-update</code> on the LXC</span>
-          </div>
-        </div>
-      )}
-
-      {/* Progress UI */}
-      {(updatePhase === 'running' || updatePhase === 'restarting' || updatePhase === 'done' || updatePhase === 'failed' || updatePhase === 'rolledback') && (
-        <div className="border border-slate-200 rounded-xl p-4 space-y-4">
-          <div className="flex items-center justify-between">
-            <p className="text-sm font-semibold text-slate-700">
-              {updatePhase === 'running'     && 'Updating…'}
-              {updatePhase === 'restarting'  && 'Restarting service…'}
-              {updatePhase === 'done'        && '✓ Update complete'}
-              {updatePhase === 'failed'      && '✗ Update failed — rolled back'}
-              {updatePhase === 'rolledback'  && '⟳ Rolling back…'}
-            </p>
-            {(updatePhase === 'done' || updatePhase === 'failed') && (
-              <button onClick={() => { setUpdatePhase('idle'); doVersionCheck(true); }}
-                className="text-xs text-slate-400 hover:text-slate-600 transition-colors">Dismiss</button>
-            )}
-          </div>
-
-          {/* Progress bar */}
-          <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
-            {/* Indeterminate shimmer when running but no steps received yet */}
-            {(updatePhase === 'running' || updatePhase === 'rolledback') && progressPct === 0 && steps.length === 0 ? (
-              <div className="h-2 w-1/3 bg-indigo-400 rounded-full animate-pulse" style={{ animation: 'pulse 1.5s ease-in-out infinite' }} />
-            ) : (
-              <div
-                className={`h-2 rounded-full transition-all duration-500 ${
-                  updatePhase === 'done' ? 'bg-emerald-500 w-full' :
-                  updatePhase === 'failed' ? 'bg-red-400' :
-                  'bg-indigo-500'
-                }`}
-                style={{ width: updatePhase === 'restarting' ? '90%' : `${updatePhase === 'done' ? 100 : progressPct}%` }}
-              />
-            )}
-          </div>
-
-          {/* Step list */}
-          {steps.length > 0 && (
-            <div className="space-y-1">
-              {steps.map((s, i) => (
-                <div key={i} className="flex items-center gap-2 text-xs">
-                  {s.status === 'done'   && <svg className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>}
-                  {s.status === 'active' && <div className="w-3.5 h-3.5 border-2 border-indigo-400 border-t-transparent rounded-full animate-spin flex-shrink-0" />}
-                  <span className={s.status === 'done' ? 'text-slate-500' : s.status === 'active' ? 'text-slate-700 font-medium' : 'text-slate-400'}>
-                    {s.label}
-                  </span>
-                </div>
-              ))}
-              {updatePhase === 'restarting' && (
-                <div className="flex items-center gap-2 text-xs">
-                  <div className="w-3.5 h-3.5 border-2 border-indigo-400 border-t-transparent rounded-full animate-spin flex-shrink-0" />
-                  <span className="text-slate-700 font-medium">Waiting for service to restart…</span>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Error message */}
-          {(updatePhase === 'failed') && errorMsg && (
-            <div className="space-y-2">
-              <div className="px-3 py-2 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 font-medium">
-                {errorMsg} — the previous version has been restored automatically.
-              </div>
-              <button onClick={() => setShowLog(v => !v)}
-                className="text-xs text-slate-400 hover:text-slate-600 underline transition-colors">
-                {showLog ? 'Hide' : 'Show'} error log
-              </button>
-              {showLog && logs.length > 0 && (
-                <pre className="bg-slate-900 text-slate-200 text-xs rounded-lg p-3 max-h-48 overflow-y-auto whitespace-pre-wrap">
-                  {logs.join('\n')}
-                </pre>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Manual update note (always visible when idle) */}
-      {updatePhase === 'idle' && (
-        <div className="text-xs text-slate-400 bg-slate-50 border border-slate-100 rounded-lg px-3 py-2.5">
-          You can also update from the LXC at any time by running{' '}
-          <code className="font-mono bg-slate-100 px-1 py-0.5 rounded text-slate-600">ip-manager-update</code>.
-          Both methods are equivalent — in-browser updates use the same script.
-        </div>
-      )}
+      </UpdateProgress>
 
       {/* Release log */}
       {entries && entries.length > 0 && (
@@ -2910,7 +2707,7 @@ function SettingsModal({ config, onSave, onClose, onClear, locations, onRenameLo
         <div className="flex flex-1 overflow-hidden">
 
           {/* Sidebar nav */}
-          <div className="w-44 border-r border-slate-100 py-3 flex-shrink-0 bg-slate-50 overflow-y-auto rounded-bl-2xl flex flex-col">
+          <div className={`w-44 border-r border-slate-100 py-3 flex-shrink-0 bg-slate-50 overflow-y-auto rounded-bl-2xl flex-col ${activeTab === 'updates' ? 'hidden sm:flex' : 'flex'}`}>
             <div className="flex-1">
               {settingsTabs.map(tab => (
                 <button
@@ -2932,7 +2729,13 @@ function SettingsModal({ config, onSave, onClose, onClear, locations, onRenameLo
           </div>
 
           {/* Content pane */}
-          <div className="flex-1 overflow-y-auto p-6">
+          <div className={`flex-1 overflow-y-auto ${activeTab === 'updates' ? 'min-w-0 p-3 sm:p-6' : 'p-6'}`}>
+            {activeTab === 'updates' && (
+              <select aria-label="Settings section" className="sm:hidden w-full rounded-lg border border-slate-200 bg-white px-3 py-2 mb-3 text-sm text-slate-700"
+                value={activeTab} onChange={e => setActiveTab(e.target.value)}>
+                {settingsTabs.map(tab => <option key={tab.id} value={tab.id}>{tab.label}</option>)}
+              </select>
+            )}
 
             {/* ── NETWORK TAB ── */}
             {activeTab === 'network' && (

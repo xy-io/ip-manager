@@ -185,6 +185,7 @@ app.post('/api/auth/logout', (req, res) => {
 
 app.get('/api/auth/status', (req, res) => {
   const authenticated = isValidSession(req.cookies[SESSION_COOKIE]);
+  res.setHeader('X-IP-Manager-Version', APP_VERSION);
   res.json({ authenticated, mustChangePassword: authenticated && isDefaultCreds() });
 });
 
@@ -1993,102 +1994,58 @@ app.get('/api/proxmox-vm-status', requireAuth, async (req, res) => {
 });
 
 // ── In-browser update ─────────────────────────────────────────────────────────
-// POST /api/update/start  — spawns scripts/update.sh --api-mode
-// GET  /api/update/stream — SSE stream of live progress events
-// GET  /api/update/result — last persisted result (survives service restart)
-//
-// The service runs as root inside the LXC container, so no sudo is needed.
-// requireAuth is enforced on all endpoints.
+// The browser can reconnect after a restart using the job ID. The update
+// worker belongs to systemd and never depends on an open HTTP response.
+const updates = require('./lib/updateJob');
+const UPDATE_RESULT = path.join(__dirname, '.update-result.json');
 
-const UPDATE_SCRIPT   = path.join(__dirname, '..', 'scripts', 'update.sh');
-const UPDATE_RESULT   = path.join(__dirname, '.update-result.json');
-
-let updateState = {
-  running:   false,
-  lines:     [],      // buffered for late-connecting SSE clients
-  listeners: new Set(),
-};
-
-function broadcastUpdate(line) {
-  updateState.lines.push(line);
-  for (const send of updateState.listeners) { try { send(line); } catch {} }
-}
-
-app.post('/api/update/start', requireAuth, (req, res) => {
-  if (updateState.running) {
-    return res.status(409).json({ error: 'Update already in progress' });
-  }
-  // Check script exists
-  if (!fs.existsSync(UPDATE_SCRIPT)) {
-    return res.status(500).json({ error: 'Update script not found at ' + UPDATE_SCRIPT });
-  }
-
-  updateState = { running: true, lines: [], listeners: new Set() };
-  res.json({ ok: true });
-
-  // Service runs as root inside the LXC — invoke the update script directly.
-  const child = require('child_process').spawn(
-    // Run outside this service's cgroup so restart cannot kill the recovery check.
-    '/usr/bin/systemd-run', ['--pipe', '--wait', '--collect', '/usr/bin/bash', UPDATE_SCRIPT, '--api-mode'],
-    { stdio: ['ignore', 'pipe', 'pipe'] }
-  );
-
-  const onLine = data => {
-    const text = data.toString();
-    text.split('\n').filter(l => l.trim()).forEach(broadcastUpdate);
-  };
-  child.on('error', error => broadcastUpdate('FAIL:' + error.message));
-  child.stdout.on('data', onLine);
-  child.stderr.on('data', onLine);
-
-  child.on('close', code => {
-    broadcastUpdate(code === 0 ? 'DONE:complete' : 'DONE:error');
-    updateState.running = false;
-    // Listeners will disconnect on their own; clear after a delay
-    setTimeout(() => { updateState.listeners.clear(); }, 30000);
-  });
-});
-
-app.get('/api/update/stream', requireAuth, (req, res) => {
-  res.setHeader('Content-Type',      'text/event-stream');
-  res.setHeader('Cache-Control',     'no-cache');
-  res.setHeader('Connection',        'keep-alive');
-  res.setHeader('X-Accel-Buffering', 'no'); // tells nginx not to buffer this SSE stream
-  res.flushHeaders();
-
-  const send = line => res.write(`data: ${line}\n\n`);
-
-  // Replay buffered lines so a late-connecting client catches up
-  updateState.lines.forEach(send);
-
-  if (!updateState.running) {
-    // Nothing running — close immediately after replay
-    res.end();
-    return;
-  }
-
-  updateState.listeners.add(send);
-
-  // Send a comment-line keepalive every 15 s so Nginx's proxy_read_timeout
-  // doesn't cut the connection during long-running steps (e.g. npm install).
-  const keepAlive = setInterval(() => {
-    try { res.write(': ping\n\n'); } catch {}
-  }, 15000);
-
-  req.on('close', () => {
-    clearInterval(keepAlive);
-    updateState.listeners.delete(send);
-  });
-});
-
-app.get('/api/update/result', requireAuth, (req, res) => {
+app.post('/api/update/start', requireAuth, async (req, res) => {
   try {
-    if (!fs.existsSync(UPDATE_RESULT)) return res.json(null);
-    const data = JSON.parse(fs.readFileSync(UPDATE_RESULT, 'utf8'));
-    res.json(data);
+    const release = versionCheckCache.result;
+    const target = release?.latest?.replace(/^v/, '');
+    if (!release?.updateAvailable || (req.body?.target && req.body.target !== release.latest))
+      return res.status(409).json({ error: 'Release information changed. Check for updates again.' });
+    const result = await updates.start(APP_VERSION, target);
+    res.status(result.code || 200).json(result);
   } catch {
-    res.json(null);
+    res.status(503).json({ error: 'Cannot access update status. Check disk space and server permissions.' });
   }
+});
+
+app.get('/api/update/result', requireAuth, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const job = await updates.readJob();
+    if (req.query.job === '1') return res.json({ job, runningVersion: APP_VERSION });
+    // Keep the existing result response available for older sessions.
+    res.json(fs.existsSync(UPDATE_RESULT) ? JSON.parse(fs.readFileSync(UPDATE_RESULT, 'utf8')) : null);
+  } catch { res.status(503).json({ error: 'Update result unavailable.' }); }
+});
+
+// Compatibility stream for a dashboard left open during a release change.
+app.get('/api/update/stream', requireAuth, (req, res) => {
+  res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no' });
+  res.flushHeaders();
+  let last = 0;
+  const send = line => res.write('data: ' + line + '\n\n');
+  async function refresh() {
+    try {
+      const job = await updates.readJob();
+      if (res.destroyed) return;
+      if (!job || job.status !== 'running') {
+        send((job?.status === 'success' ? 'SUCCESS:' : 'FAIL:') + (job?.message || 'No active update.'));
+        return res.end();
+      }
+      while (last < job.step) {
+        send('STEP:' + (last + 1) + ':6:' + updates.stages[last]);
+        last++;
+      }
+      res.write(': heartbeat\n\n');
+    } catch { res.end('data: FAIL:Update status unavailable.\n\n'); }
+  }
+  const timer = setInterval(refresh, 3000);
+  res.on('close', () => clearInterval(timer));
+  refresh();
 });
 
 // GET /api/version-check — compares installed version against latest GitHub release
@@ -2126,10 +2083,8 @@ app.get('/api/version-check', requireAuth, async (req, res) => {
     try {
       const data   = await fetchLatestGitHubRelease();
       const latest = (data.tag_name || '').replace(/^v/, '');
-      // Read installed version from package.json (single source of truth)
-      const pkgPath   = path.join(__dirname, '..', 'package.json');
-      const pkgJson   = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
-      const installed = (pkgJson.version || '0.0').replace(/^v/, '');
+      // During a build the file on disk may already contain the target.
+      const installed = APP_VERSION.replace(/^v/, '');
       // Simple numeric comparison: split on '.' and compare each segment
       function versionGt(a, b) {
         const pa = a.split('.').map(Number);

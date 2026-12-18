@@ -1,3 +1,11 @@
+## v2.21.5 — Browser updates that survive a restart
+
+From v2.21.5, Settings → Updates shows six stages and a timestamped log. An independent service keeps working if the tab closes. Reopen Updates after signing in to see the result. The app checks the running version before showing success and confirms recovery before reporting a rollback.
+
+The upgrade **to** v2.21.5 still starts with the previous updater. If the old progress screen stalls after restart, reload and sign in to check the installed version before retrying. Keep a current backup.
+
+---
+
 ## v2.21.4 — Verify your installation after updates
 
 The updater checks the running Node executable, API response, server checkout and update shortcut. It reports the installed size and the space used by the private runtime. A failed runtime check triggers rollback.
@@ -19,11 +27,3 @@ Older launchers can leave a migration incomplete. See the [upgrade and recovery 
 Open **Tools → Domains → Registrar settings** to connect Amazon Route 53 Domains, Namecheap or Porkbun alongside Cloudflare. Each connection has its own daily sync, import review and automatic import setting. Existing Cloudflare links stay in place. Manual tracking uses free public registry lookups without an account.
 
 Use HTTPS to connect. Select a registrar to see its requirements.
-
----
-
-## v2.21.1 — Link existing domains to Cloudflare
-
-In **Tools → Domains → Registrar settings**, choose individual matches or select **Link all**. Review the names and confirm to keep the same records and IDs. Unlink from a domain’s **Registration details** to return to manual public lookups. Automatic import never links manual entries.
-
-Setup now explains the token permissions. Linked domains can use public lookups when Cloudflare is unavailable.

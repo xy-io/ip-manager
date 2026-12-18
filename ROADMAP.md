@@ -1,8 +1,8 @@
 # IP Address Manager roadmap
 
-**Current release [v2.21.4](https://github.com/xy-io/ip-manager/releases/tag/v2.21.4)** · Updated 18 December 2026
+**Current release [v2.21.5](https://github.com/xy-io/ip-manager/releases/tag/v2.21.5)** · Updated 18 December 2026
 
-The updater checks the running Node executable, API response, server checkout and update shortcut. It reports the installed size and the space used by the private runtime. A failed runtime check triggers rollback.
+From v2.21.5, Settings → Updates shows six stages and a timestamped log. An independent service keeps working if the tab closes. Reopen Updates after signing in to see the result. The app checks the running version before showing success and confirms recovery before reporting a rollback.
 
 See the [upgrade and recovery instructions](https://github.com/xy-io/ip-manager/wiki/Updating) and the [Word roadmap](https://ip-manager.app/IP_Manager_Roadmap.docx). Four optional registrars remain supported. Multiple accounts per provider remain under consideration.
 
@@ -57,6 +57,7 @@ See the [changelog](./CHANGELOG.md) for full release notes.
 
 | Version | Feature |
 |---------|---------|
+| v2.21.5 | Independent web updates, reconnectable progress, verified version and recovery |
 | v2.21.4 | Runtime verification, checkout checks, shortcut repair and disk usage reporting |
 | v2.21.3 | Separate publishing sources, sparse server checkout, Node 22 and smaller spreadsheet download |
 | v2.21.2 | Route 53 Domains, Namecheap, Porkbun, independent sync controls and clearer public lookups |

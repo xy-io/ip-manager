@@ -623,22 +623,20 @@ function HelpModal({ onClose }) {
         <P>Open <strong>Settings → Updates</strong>. The app checks GitHub for the latest release and compares it against the installed version. If you're up to date, a green <Badge color="green">Up to date</Badge> badge is shown alongside the installed version number. If a newer release is available, an amber <Badge color="amber">Update available</Badge> badge appears — and an amber dot shows on the Settings gear icon in the toolbar so you can see it without opening Settings.</P>
 
         <H3>Installing an update</H3>
-        <P>When an update is available, click <strong>Update now</strong> in the Settings → Updates panel. The update runs in five steps and streams live progress to the screen:</P>
+        <P>Keep a current backup. Click <strong>Update now</strong> once. The server continues if you close Settings or lose the connection.</P>
         <div className="space-y-1 mb-3 ml-2">
-          <Row label="1. Fetch code">Pulls the latest version from GitHub using <code className="font-mono bg-slate-100 px-1 rounded text-xs">git pull</code>.</Row>
-          <Row label="2. Dependencies">Installs any new or updated frontend packages.</Row>
-          <Row label="3. Build">Compiles the React app into optimised static files.</Row>
-          <Row label="4. Server pkgs">Updates server-side packages if needed.</Row>
-          <Row label="5. Restart">Restarts the API service — the browser reconnects automatically within a few seconds.</Row>
+          <Row label="1. Compatibility">Checks permissions, available space and local edits.</Row>
+          <Row label="2. Recovery">Saves the current build and dependencies.</Row>
+          <Row label="3. Download">Fetches the release and checks the target version.</Row>
+          <Row label="4. Build">Installs packages, builds the app and checks SQLite.</Row>
+          <Row label="5. Restart">Restarts the API. Sign in again if prompted.</Row>
+          <Row label="6. Verify">Checks the running version, Node, service response, server files and shortcut.</Row>
         </div>
-        <P>Total time is typically 30–60 seconds. The page reconnects on its own once the service is back up — no manual refresh needed.</P>
-
-        <H3>Automatic rollback on failure</H3>
-        <P>If any step fails, the app automatically reverts to the previous working version: it resets the code to the last good commit, rebuilds, and restarts. A red error banner explains what went wrong, and a <strong>Show error log</strong> toggle reveals the full output so you can investigate or share with the developer.</P>
-        <P>A rollback means your instance stays running on the old version — nothing is left in a broken state.</P>
-
+        <P>Return to <strong>Settings → Updates</strong> after signing in. Choose <strong>View update log</strong> to see the recorded steps. If monitoring pauses, use <strong>Check status</strong> before retrying.</P>
+        <H3>Recovery</H3>
+        <P>Build or restart failures trigger a recovery attempt. Only a confirmed restore is labelled <strong>Rolled back</strong>. If recovery fails, keep the backup and ask the server administrator to check the service.</P>
         <H3>Manual updates (terminal)</H3>
-        <P>The terminal command <code className="font-mono bg-slate-100 px-1 rounded text-xs">ip-manager-update</code> on the LXC continues to work exactly as before. Both methods run the same underlying script — in-browser updates are not a replacement, just a convenience layer on top.</P>
+        <P>The server command <code>ip-manager-update</code> remains available. After the update, use <code>bash /opt/ip-manager/scripts/update.sh --check</code> to verify the installation.</P>
 
         <H3>Release notes</H3>
         <P>The <strong>Release Log</strong> section at the bottom of the Updates tab shows every version with its full release notes, parsed directly from the app's changelog. Click any version row to expand it.</P>

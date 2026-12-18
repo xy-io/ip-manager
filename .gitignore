@@ -42,3 +42,5 @@ server/*.registrar-key
 /server/*.db-*
 /server/rclone.conf
 /server/.update-result.json
+
+/server/.update-job.json*

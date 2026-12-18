@@ -24,6 +24,11 @@ else
   G="" B="" Y="" R="" N=""
 fi
 
+# The detached web worker receives milestones separately from CLI step labels.
+stage() {
+  if [ -n "${IPM_JOB_ID:-}" ]; then echo "STAGE:$1"; fi
+}
+
 STEP_N=0; STEP_TOTAL=5
 
 step()    { STEP_N=$((STEP_N+1))
@@ -38,10 +43,13 @@ write_result() {
   local status="$1" msg="$2" log="$3" ts
   ts=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
   msg=$(printf '%s' "$msg" | python3 -c "import sys,json; print(json.dumps(sys.stdin.read()))" 2>/dev/null || echo "\"$msg\"")
+  if [ -n "${IPM_JOB_ID:-}" ]; then log=""; fi
   log=$(printf '%s' "$log" | python3 -c "import sys,json; print(json.dumps(sys.stdin.read()))" 2>/dev/null || echo "\"\"")
-  printf '{"status":"%s","message":%s,"log":%s,"timestamp":"%s"}\n' \
-    "$status" "$msg" "$log" "$ts" > "$RESULT_FILE"
-  chown www-data:www-data "$RESULT_FILE" 2>/dev/null || true
+  local job=""
+  if [[ "${IPM_JOB_ID:-}" =~ ^[a-f0-9-]{36}$ ]]; then job="$IPM_JOB_ID"; fi
+  printf '{"runId":"%s","status":"%s","message":%s,"log":%s,"timestamp":"%s"}\n' \
+    "$job" "$status" "$msg" "$log" "$ts" > "$RESULT_FILE"
+  chmod 600 "$RESULT_FILE" 2>/dev/null || true
 }
 
 # ── Root check ────────────────────────────────────────────────
@@ -138,7 +146,7 @@ case "$*" in
 esac
 
 exec 9>/run/lock/ip-manager-update.lock
-flock -n 9 || { fail_out "An update is already running"; exit 1; }
+flock -n 9 || { fail_out "An update is already running"; exit 75; }
 cd "$APP_DIR" || exit 1
 if [ "$1" = --repair-wrapper ]; then
   repair_wrapper || { fail_out "Shortcut repair failed. Check $WRAPPER and install.sh"; exit 1; }
@@ -166,6 +174,13 @@ fi
 # sparsify if those directories contain anything outside the tracked release.
 if [ -n "$(git ls-files --others -- .github server/test | head -1)" ]; then
   early_failure "Local files under .github or server/test. Move them to safety before updating."
+fi
+# Require room for a recovery copy and build workspace before any migration.
+if [ -n "${IPM_JOB_ID:-}" ]; then
+  free=$(df -Pk "$APP_DIR" | awk 'END {print $4}')
+  required=$(du -sk dist node_modules server/node_modules 2>/dev/null | awk '{n+=$1} END {print n+524288}')
+  [[ "$free" =~ ^[0-9]+$ ]] && [ "$free" -ge "$required" ] || early_failure "Insufficient disk space for recovery files and build"
+  [[ "$IPM_TARGET" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || early_failure "Release mismatch"
 fi
 CREDS_FILE="$APP_DIR/server/credentials.env"
 CREDS_BACKUP=""
@@ -210,6 +225,7 @@ if [ -f "$NGINX_CONF" ] && grep -q "proxy_read_timeout 30s" "$NGINX_CONF" 2>/dev
   nginx -t -q 2>/dev/null && systemctl reload nginx || true
 fi
 
+stage 2
 BACKUP=$(mktemp -d "$APP_DIR/.rollback.XXXXXXXX") || exit 1
 ERROR_LOG=""
 ADDED_OVERRIDE=false
@@ -226,7 +242,7 @@ for artifact in "${artifacts[@]}"; do
 done
 
 restart_and_check() {
-  if [ "$API_MODE" = true ]; then exec >>"$BACKUP/restart.log" 2>&1; fi
+  if [ "$API_MODE" = true ] && [ -z "${IPM_JOB_ID:-}" ]; then exec >>"$BACKUP/restart.log" 2>&1; fi
   systemctl restart "$SERVICE" || return 1
   for attempt in {1..20}; do
     if api_ready; then
@@ -235,6 +251,12 @@ restart_and_check() {
     sleep 1
   done
   return 1
+}
+
+verify_running_version() {
+  local running
+  running=$(curl -fsS --max-time 4 -D - -o /dev/null http://127.0.0.1:3001/api/auth/status | awk 'tolower($1)=="x-ip-manager-version:" {gsub(/\r/,"",$2); print $2}')
+  [ -n "$1" ] && [ "$running" = "$1" ]
 }
 
 restore_release() {
@@ -249,7 +271,10 @@ restore_release() {
       cp -a "$BACKUP/$artifact" "$APP_DIR/$artifact" || return 1
     fi
   done
-  restart_and_check
+  restart_and_check || return 1
+  if [ -n "${IPM_JOB_ID:-}" ]; then
+    verify_running_version "$IPM_PREVIOUS" || return 1
+  fi
 }
 
 rollback() {
@@ -261,13 +286,13 @@ rollback() {
     rm -rf "$BACKUP"
   else
     write_result "failed" "$reason. Recovery failed. Check $BACKUP" "$ERROR_LOG"
-    write_result "failed" "$reason. Recovery failed. Check $BACKUP" "$ERROR_LOG"
     fail_out "Recovery failed. Previous artifacts retained at $BACKUP"
   fi
   exit 1
 }
 
 # ── Step 1: git pull ──────────────────────────────────────────
+stage 3
 step "Fetching latest code"
 PULL_OUT=$(git -C "$APP_DIR" pull --quiet --ff-only 2>&1); PULL_EXIT=$?
 [ $PULL_EXIT -eq 0 ] || log "$PULL_OUT"
@@ -291,6 +316,11 @@ log "Revision ${ROLLBACK_HASH:0:8} → $(git rev-parse --short=8 HEAD)"
 succeed "Code updated"
 
 # ── Step 2: npm install (frontend) ────────────────────────────
+if [ -n "${IPM_JOB_ID:-}" ]; then
+  downloaded=$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')
+  [ "$downloaded" = "$IPM_TARGET" ] || rollback "Release mismatch"
+fi
+stage 4
 step "Preparing runtime and dependencies"
 # Keep the original system Node and its service intact until the new build
 # and native modules have passed. The private runtime is reusable on retry.
@@ -368,10 +398,15 @@ fi
 succeed "Server packages ready"
 
 # ── Step 5: restart ───────────────────────────────────────────
+stage 5
 step "Restarting service"
 [ "$API_MODE" = true ] && echo "RESTARTING:Service restarting — reconnecting shortly…" \
                        || echo -e "${B}Restarting ${SERVICE}…${N}"
 restart_and_check || rollback "Updated service did not respond. Check journalctl -u $SERVICE"
+stage 6
+if [ -n "${IPM_JOB_ID:-}" ]; then
+  verify_running_version "$IPM_TARGET" || rollback "Version check failed"
+fi
 check_runtime || rollback "Running Node differs from the expected Node 22+ executable. Check systemctl show $SERVICE -p ExecStart -p DropInPaths"
 # Only trim a verified release. Never delete directories by name.
 if ! git sparse-checkout set --no-cone --stdin < scripts/deployment.paths; then

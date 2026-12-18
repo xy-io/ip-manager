@@ -48,6 +48,16 @@ You can paste your full network address (e.g. `192.168.0.0` or `172.16.0.0`) and
 
 ## Latest releases
 
+### v2.21.5 — Browser updates that survive a restart
+
+From v2.21.5, Settings → Updates shows six stages and a timestamped log. An independent service keeps working if the tab closes. Reopen Updates after signing in to see the result. The app checks the running version before showing success and confirms recovery before reporting a rollback.
+
+The upgrade **to** v2.21.5 still starts with the previous updater. If the old progress screen stalls after restart, reload and sign in to check the installed version before retrying. Keep a current backup.
+
+[Update and recovery guide](https://github.com/xy-io/ip-manager/wiki/Updating) · [Light preview](https://ip-manager.app/screenshots/updates-light-215.png) · [Dark preview](https://ip-manager.app/screenshots/updates-dark-215.png)
+
+---
+
 ### v2.21.4 — Verify your installation after updates
 
 The updater checks the running Node executable, API response, server checkout and update shortcut. It reports the installed size and the space used by the private runtime. A failed runtime check triggers rollback.
@@ -63,14 +73,6 @@ New installations fetch only the application and its build files. The full wiki 
 Older launchers can leave a migration incomplete. See the [upgrade and recovery guide](https://github.com/xy-io/ip-manager/wiki/Updating) before updating.
 
 [Update guide](https://github.com/xy-io/ip-manager/wiki/Updating)
-
----
-
-### v2.21.2 — Four registrars and clearer public lookups
-
-Open **Tools → Domains → Registrar settings** to connect Amazon Route 53 Domains, Namecheap or Porkbun alongside Cloudflare. Each connection has its own daily sync, import review and automatic import setting. Existing Cloudflare links stay in place. Manual tracking uses free public registry lookups without an account.
-
-[Setup guide](https://github.com/xy-io/ip-manager/wiki/Domain-Tracker) · [Light preview](https://ip-manager.app/screenshots/registrars-2.21.2.png) · [Dark preview](https://ip-manager.app/screenshots/registrars-dark-2.21.2.png)
 
 ---
 
@@ -196,6 +198,10 @@ All saves happen automatically in both modes. The **Export** button downloads a 
 When new code is pushed to GitHub, your stored IP data is untouched by updates.
 
 ### LXC / Nginx deployment
+
+Use **Settings → Updates → Update now** on a standard systemd installation. Closing the tab does not stop an accepted update. After restart, sign in again and reopen Updates. If monitoring pauses, choose **Check status**. A dropped connection alone does not tell you whether the update failed.
+
+The existing terminal command remains available. Check that an update is not already running before you use it.
 
 ```bash
 ip-manager-update

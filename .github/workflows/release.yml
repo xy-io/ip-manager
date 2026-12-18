@@ -48,6 +48,7 @@ jobs:
           bash -n scripts/update.sh
           bash -n scripts/fetch-publication.sh
           bash scripts/test-deployment.sh
+          bash scripts/test-update-worker.sh --systemd
 
       - name: Read version from package.json
         id: version

@@ -102,6 +102,7 @@ fi
 MOCK
 cat > "$root/bin/curl" <<'MOCK'
 #!/bin/bash
+if [[ "$*" == *"-D -"* ]] && [ "${FAIL:-}" = version ] && [ ! -e "$TEST_ROOT/version-once" ]; then touch "$TEST_ROOT/version-once"; echo 'X-IP-Manager-Version: 0.0.0'; else echo "X-IP-Manager-Version: $IPM_TARGET"; fi
 echo '{"authenticated":false}'
 MOCK
 cat > "$root/bin/node" <<'MOCK'
@@ -157,7 +158,10 @@ if bash "$root/update" --repair-wrapper; then err "Replaced symlink"; fi
 test -L "$wrapper"
 unlink "$wrapper"
 echo "PASS read-only legacy detection, repair, backup and symlink protection"
-for failure in build restart runtime; do
+export IPM_JOB_ID=00000000-0000-0000-0000-000000000001
+export IPM_TARGET=$(python3 -c 'import json;print(json.load(open("package.json"))["version"])')
+export IPM_PREVIOUS="$IPM_TARGET"
+for failure in build restart runtime version; do
   if [ "$failure" = restart ]; then touch "$root/fail-restart"; fi
   if FAIL=$failure bash "$root/update" --api-mode >"$root/log" 2>&1; then err "Missed $failure failure"; fi
   grep -q 'Previous version restored' "$APP_DIR/server/.update-result.json" || { cat "$root/log"; exit 1; }
@@ -170,7 +174,7 @@ for failure in build restart runtime; do
 done
 for mode in --api-mode --terminal; do
   args=()
-  if [ "$mode" = --api-mode ]; then args+=(--api-mode); fi
+  if [ "$mode" = --api-mode ]; then args+=(--api-mode); else unset IPM_TARGET IPM_JOB_ID; fi
   bash "$root/update" ${args[@]+"${args[@]}"} >"$root/log" 2>&1 || { cat "$root/log"; exit 1; }
   verify_data
   grep -q '"status":"success"' "$APP_DIR/server/.update-result.json"
@@ -178,6 +182,8 @@ for mode in --api-mode --terminal; do
   grep -q 'runtime-node22' "$root/etc/systemd/system/ip-manager-api.service.d/22-ip-manager-runtime.conf"
   if [ "$mode" = --api-mode ]; then
     test "$(grep -c '^STEP:' "$root/log")" = 5
+    test "$(grep '^STAGE:' "$root/log" | cut -d: -f2 | paste -sd, -)" = 2,3,4,5,6
+    grep -q "$IPM_JOB_ID" "$APP_DIR/server/.update-result.json"
     grep -q '^RESTARTING:' "$root/log"
   fi
   mv "$APP_DIR/marketing" "$root/personal"
