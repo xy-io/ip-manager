@@ -29,6 +29,7 @@ function identities(s, m, now = Date.now()) {
   const observations = new Map(),
     claimed = new Set(),
     rows = [];
+  const lastSeen=dbGet("last_seen_data")||{};
   const entries = new Map((dbGet('ip_data') || []).map((x) => [index(x.networkId, x.ip), x]));
   for (const x of dbGet('discovery_snapshot')?.lastResults || []) {
     const key = index(x.networkId, x.ip);
@@ -75,6 +76,8 @@ function identities(s, m, now = Date.now()) {
         name: d.name,
         managed: true,
         mac: known,
+        random: !!observed && isRandomisedMac(observed),
+        lastSeen:lastSeen[d.ip]||null,
         observed,
         duplicate: !!x?.duplicate,
         policyRevision: d.policy.revision,

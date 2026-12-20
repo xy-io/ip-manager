@@ -1,3 +1,15 @@
+## v2.25.0 — Alert delays and scheduled maintenance
+
+If a camera often drops out for a minute, open **Notifications** and set **Alert delay** to two minutes. Short outages stay in incident history. Existing destinations keep immediate alerts until you change the delay.
+
+Choose **Edit monitor** to set a response time limit or schedule maintenance. Checks continue while alerts are paused. Recovery messages show how long the incident lasted.
+
+**Discovery** now helps you set up the first scan and review matching or stale records. Open **Domain Registrars** from Settings to keep the Settings sidebar.
+
+[Notification settings](https://github.com/xy-io/ip-manager/wiki/Notifications)
+
+---
+
 ## v2.24.0 — Discovery, device trust and navigation
 
 Open **Tools → Discovery & device trust** to review managed devices, new identities and MAC changes. Approve known devices in batches, ignore a device or set a temporary guest period. Decisions only affect review status. IP cards and availability profiles keep their existing settings.

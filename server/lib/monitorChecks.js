@@ -150,7 +150,17 @@ async function probe(m, ip, request = fetch) {
     }
     if (ok) detail = 'Check passed';
   } catch (e) {
-    detail = e.code === 'ENOENT' ? 'Check tool unavailable' : 'Connection or check failed';
+    const reason = e.cause?.code || e.code;
+    detail =
+      {
+        ENOENT: 'Check tool unavailable',
+        ECONNREFUSED: 'Connection refused',
+        ETIMEDOUT: 'Connection timed out',
+        ENOTFOUND: 'Hostname not found',
+        EAI_AGAIN: 'DNS lookup failed',
+        ECONNRESET: 'Connection reset',
+        EHOSTUNREACH: 'Host unreachable',
+      }[reason] || (e.name === 'TimeoutError' ? 'Check timed out' : 'Connection or check failed');
     if (e.code === 'ENOENT') return { state: 'unknown', responseMs: null, detail };
   }
   return {

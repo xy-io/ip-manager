@@ -5,6 +5,8 @@ const { isIPv4 } = require('node:net');
 const { valid, validate, probe, ranges } = require('./monitorChecks');
 const { seal, open } = require('./registrar');
 const { deliver, quiet, checkDestination } = require('./monitorDelivery');
+const rules = require('./alertRules');
+const { alertText } = require('./alertText.mjs');
 const iso = () => new Date().toISOString();
 const hash = (x) => createHash('sha256').update(x).digest('hex');
 const store = 'monitoring_v1',
@@ -112,8 +114,17 @@ function prepare(s, b, old) {
     'parentID',
     'enabled',
     'critical',
+    'slowMs',
+    'windows',
   ])
     m[k] = Object.hasOwn(b, k) ? b[k] : old?.[k];
+  m.windows = rules.schedule(m.windows ?? []);
+  m.slowMs ??= 0;
+  valid(
+    Number.isInteger(m.slowMs) && m.slowMs >= 0 && m.slowMs <= 600000,
+    'Choose a response limit between 0 and 600000 ms',
+  );
+  if (m.kind === 'heartbeat') m.slowMs = 0;
   m.target ??= '';
   m.condition ??= '';
   m.parentID ??= null;
@@ -146,6 +157,10 @@ function put(s, b, old) {
   const { m } = prepare(s, b, old);
   const { secret, ...saved } = m;
   if (old) {
+    if (['deviceID', 'kind', 'target', 'condition', 'enabled'].every((k) => old[k] === saved[k])) {
+      Object.assign(old, saved);
+      return { id: old.id, revision: old.revision };
+    }
     close(s, old, 'Monitor reconfigured');
     s.services[s.services.indexOf(old)] = saved;
   } else {
@@ -159,6 +174,7 @@ function view(m, admin) {
   const { beatHash, beatAt, target, condition, ...out } = m;
   return {
     ...out,
+    scheduledMaintenance: rules.maintenance(m),
     state: !m.enabled ? 'paused' : m.state || 'pending',
     responseMs: m.responseMs ?? null,
     checkedAt: m.checkedAt || null,
@@ -171,7 +187,7 @@ function snapshot(s, admin) {
     observedAt: iso(),
     devices: devices(s),
     services: s.services.map((m) => view(m, admin)),
-    incidents: s.incidents,
+    incidents: s.incidents.map(({ accepted, grouped, ...incident }) => incident),
     admin,
     ...(admin
       ? {
@@ -242,7 +258,7 @@ function history(id, range) {
   const from = Date.now() - ranges[range] * 1000;
   const rows = db
     .prepare(
-      `SELECT max(t) t,sum(duration)*1.0/nullif(sum(measured),0) ms,sum(failures) failures,sum(n) n,sum(good) good FROM (
+      `SELECT max(t) t,sum(duration)*1.0/nullif(sum(measured),0) ms,sum(measured) measured,sum(failures) failures,sum(n) n,sum(good) good FROM (
  SELECT t,ms duration,ms IS NOT NULL measured,state='down' failures,1 n,state='up' good FROM monitor_samples WHERE service=? AND t>=?
  UNION ALL SELECT t,duration,measured,failures,n,good FROM monitor_hours WHERE service=? AND t>=?
  ) GROUP BY CAST((t-?)/? AS INTEGER) ORDER BY t`,
@@ -254,6 +270,9 @@ function history(id, range) {
   return {
     range,
     total: sum('n'),
+    meanMs: sum('measured')
+      ? Math.round(rows.reduce((a, r) => a + r.ms * r.measured, 0) / sum('measured'))
+      : null,
     failures,
     uptime: up + failures ? +((100 * up) / (up + failures)).toFixed(3) : null,
     samples: rows.map((r) => ({
@@ -281,14 +300,19 @@ function record(s, m, d, result) {
     m.state,
     m.responseMs,
   );
-  m.misses = m.state === 'down' ? (m.misses || 0) + 1 : 0;
-  if (m.state === 'up') {
+  const paused = d.maintenance || rules.maintenance(m);
+  const slow = !!(m.slowMs && m.state === 'up' && m.responseMs > m.slowMs);
+  const changedType = !!m.slow !== slow;
+  m.slow = slow;
+  if (changedType) m.misses = 0;
+  m.misses = slow || m.state === 'down' ? (m.misses || 0) + 1 : 0;
+  if (m.state === 'up' && !slow) {
     const i = close(s, m, 'Recovered');
-    if (i && i.notified && !d.maintenance && !(Date.parse(i.silencedUntil) > Date.now()))
+    if (i && !paused && !i.suppressed && !(Date.parse(i.silencedUntil) > Date.now()))
       return { i, type: 'recovery' };
     return;
   }
-  if (m.misses < m.failures || d.maintenance || (m.automatic && d.policy.profile !== 'always')) return;
+  if (m.misses < m.failures || paused || (m.automatic && d.policy.profile !== 'always')) return;
   let i = active(s, m);
   if (!i) {
     i = {
@@ -298,15 +322,25 @@ function record(s, m, d, result) {
       name: m.name,
       state: 'open',
       openedAt: iso(),
+      slow,
       acknowledgedAt: null,
       silencedUntil: null,
       resolvedAt: null,
       events: [],
     };
-    event(i, 'Opened · ' + m.detail);
+    event(i, slow ? 'Slow response · ' + m.responseMs + ' ms' : 'Opened · ' + m.detail);
     s.incidents.unshift(i);
     let resolved = 0;
     s.incidents = s.incidents.filter((x) => x.state === 'open' || ++resolved <= 200);
+  }
+  if (!i.slow && slow) {
+    i.slow = true;
+    event(i, 'Responding slowly');
+  }
+  if (i.slow && m.state === 'down') {
+    i.slow = false;
+    i.sent = {};
+    event(i, 'Service stopped responding');
   }
   if (i.acknowledgedAt || Date.parse(i.silencedUntil) > Date.now()) return;
   const muted = suppressed(s, m);
@@ -340,6 +374,7 @@ function provider(s, b) {
       ['quiet', 'daily', 'recover', 'override'].every((k) => typeof r[k] === 'boolean'),
   );
   const rule = {
+    ...rules.options(r, old?.rule),
     route: r.route,
     repeat: r.repeat,
     start: r.start,
@@ -374,7 +409,10 @@ async function send(p, text, urgent, category = 'Monitoring') {
     current = s.providers.find((x) => x.kind === p.kind && x.data === p.data);
   if (current) {
     current.lastResult = { ok, at: iso() };
-    dbSet('delivery_log', [{...current.lastResult,kind:p.kind,category},...(dbGet('delivery_log')||[])].slice(0,100));
+    dbSet(
+      'delivery_log',
+      [{ ...current.lastResult, kind: p.kind, category }, ...(dbGet('delivery_log') || [])].slice(0, 100),
+    );
     save(s);
   }
   return ok;
@@ -391,24 +429,52 @@ function dispatch(s, m, { i, type }) {
       (quiet(r, now.getHours()) && !(r.override && m.critical))
     )
       continue;
+    const id = hash(p.data),
+      accepted = i.accepted?.[p.kind] === id;
+    const recent =
+      r.group && !m.critical
+        ? s.incidents.filter((x) => x.serviceID === m.id && +now - Date.parse(x.openedAt) < 600000)
+        : [];
+    const group = recent.length >= 3 && !(recovery && accepted);
+    if (group && recent.some((x) => x.grouped?.[p.kind]) && !(recovery && accepted)) continue;
+    if (recovery && !accepted && !group && !(r.route === 'recovery' && rules.ready(r, m, i, +now))) continue;
+    if (!recovery && !rules.ready(r, m, i, +now)) continue;
     const last = i.sent?.[p.kind];
     if (!recovery && last && (!r.repeat || now - last < r.repeat * 60000)) continue;
     i.sent ??= {};
     i.sent[p.kind] = +now;
-    void send(
-      p,
-      (recovery ? 'Recovered · ' : 'Down · ') + m.name + ' · ' + m.detail,
-      !!m.critical && !recovery,
-    ).then((ok) => {
-      const next = get(),
-        inc = next.incidents.find((x) => x.id === i.id);
-      if (!inc) return;
-      event(inc, p.kind + (ok ? ' accepted delivery' : ' delivery failed'));
-      if (!ok && inc.sent) delete inc.sent[p.kind];
-      save(next);
-    });
+    if (group) {
+      i.grouped ??= {};
+      i.grouped[p.kind] = true;
+    }
+    const card = alertText(
+      { hideIP: true, ...r },
+      m,
+      i,
+      devices(s).find((x) => x.id === m.deviceID)?.ip,
+      group ? 'group' : type,
+      +now,
+    );
+    // Persist the attempt before a fast failure can update the delivery log.
+    void Promise.resolve()
+      .then(() => send(p, card, !!m.critical && !recovery))
+      .then((ok) => {
+        const next = get(),
+          inc = next.incidents.find((x) => x.id === i.id);
+        if (!inc) return;
+        event(inc, p.kind + (ok ? ' accepted delivery' : ' delivery failed'));
+        if (ok && !recovery) {
+          inc.accepted ??= {};
+          inc.accepted[p.kind] = id;
+          inc.notified = true;
+        }
+        if (!ok) {
+          if (inc.sent) delete inc.sent[p.kind];
+          if (inc.grouped) delete inc.grouped[p.kind];
+        }
+        save(next);
+      });
   }
-  i.notified = true;
 }
 let busy = false,
   pruned = 0;
@@ -423,18 +489,15 @@ async function tick(check = probe) {
       pruned = +now;
     }
     for (const p of s.providers)
-      if (p.rule.daily && now.getHours() === 8 && p.digest !== now.toDateString()) {
+      if (
+        p.rule.daily &&
+        now.toTimeString().slice(0, 5) >= (p.rule.reportTime || '08:00') &&
+        now.getHours() === Number((p.rule.reportTime || '08:00').slice(0, 2)) &&
+        p.digest !== now.toDateString()
+      ) {
         p.digest = now.toDateString();
         save(s);
-        void send(
-          p,
-          'Daily report · ' +
-            s.incidents.filter((x) => x.state === 'open').length +
-            ' open incidents · ' +
-            s.services.filter((x) => x.enabled).length +
-            ' enabled checks',
-          false,
-        );
+        void send(p, rules.report(s, p.rule, dbGet, +now), false);
       }
     if (!s.services.length) return;
     const hosts = devices(s);
@@ -489,6 +552,7 @@ async function tick(check = probe) {
   }
 }
 module.exports = {
+  dispatch,
   compact,
   get,
   save,

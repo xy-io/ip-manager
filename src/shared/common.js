@@ -15,7 +15,7 @@ export const loadXLSX = () => {
   return xlsxPromise;
 };
 
-export const APP_VERSION = 'v2.24.0';
+export const APP_VERSION = 'v2.25.0';
 
 // Default network configuration (overridden by Settings modal / localStorage)
 
@@ -98,13 +98,14 @@ export function maintenanceButResponding(entry, ping) {
   return !!(entry && entry.maintenance === true && ping === 'up');
 }
 
-export function useModalA11y(onClose) {
+export function useModalA11y(onClose, active = true) {
   const containerRef = useRef(null);
   // Preserve focus and stack order as the parent's draft changes.
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
 
   useEffect(() => {
+    if (!active) return;
     const previouslyFocused = document.activeElement;
     const node = containerRef.current;
     // Focus the container itself rather than the first control — landing on a
@@ -146,7 +147,7 @@ export function useModalA11y(onClose) {
         previouslyFocused.focus({ preventScroll: true });
       }
     };
-  }, []);
+  }, [active]);
 
   return containerRef;
 }

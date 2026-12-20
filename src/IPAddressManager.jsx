@@ -2307,7 +2307,7 @@ function DnsTab({ mark, networks, dnsConfig, dnsStatus, dnsLoading, onSave, onRu
   );
 }
 
-function SettingsModal({ backLabel,open,config, onSave, onClose, onClear, locations, onRenameLocation, onDeleteLocation, tags, onRenameTag, onDeleteTag, canDeleteNetwork, onDeleteNetwork, showFreeInList, onToggleShowFreeInList, ipData, networks, onRestore, dnsConfig, dnsStatus, dnsLoading, onSaveDnsConfig, onRunDns, proxmoxSyncConfig, proxmoxSyncStatus, proxmoxSyncLoading, onSaveProxmoxSyncConfig, onRunProxmoxSync, updateAvailable, initialTab, onOpenWatch, onRegistrar, dark, toggle }) {
+function SettingsModal({ backLabel,open,config, onSave, onClose, onClear, locations, onRenameLocation, onDeleteLocation, tags, onRenameTag, onDeleteTag, canDeleteNetwork, onDeleteNetwork, showFreeInList, onToggleShowFreeInList, ipData, networks, onRestore, dnsConfig, dnsStatus, dnsLoading, onSaveDnsConfig, onRunDns, proxmoxSyncConfig, proxmoxSyncStatus, proxmoxSyncLoading, onSaveProxmoxSyncConfig, onRunProxmoxSync, updateAvailable, initialTab, onOpenWatch, dark, toggle }) {
   const [form, setForm] = useState({
     networkName: config.networkName,
     subnet: config.subnet,
@@ -2366,7 +2366,7 @@ function SettingsModal({ backLabel,open,config, onSave, onClose, onClear, locati
     setPwForm({currentPassword:'',newUsername:'',newPassword:'',confirmPassword:''});
     setPwError(''); setPwSuccess(false); setConfirmRestore(false); setRestorePreview(null);
     setConfirmClear(false); setConfirmDeleteNetwork(false); setShowSyncToken(false);
-    mark(false); setError(''); setProxError(''); if(id==='registrar'){onRegistrar();return;}
+    mark(false); setError(''); setProxError('');
     rememberSection(id);setActiveTab(id);
     modalRef.current?.scrollTo(0,0);
   };
@@ -2511,13 +2511,13 @@ function SettingsModal({ backLabel,open,config, onSave, onClose, onClear, locati
   return (
     <div ref={modalRef} role="dialog" aria-modal="true" aria-label="Settings" tabIndex={-1} className="monRoot monModal settings-page">
       <Workspace title="Settings" sections={sections} active={activeTab} select={navigate} backLabel={backLabel} onClose={close} dark={dark} toggle={toggle} searchable menuLabel="Settings section">
-        {activeTab !== 'notifications' && <div className="heading bt wrap">
+        {!['notifications','registrar'].includes(activeTab) && <div className="heading bt wrap">
           <div><h1>{section.label}</h1><p className="hint">{section.hint}</p></div>
           {activeTab==='network' && <button type="submit" form="network-settings" className="nx mainbtn"><Check size={16}/>Save changes</button>}
         </div>}
         {error && <div role="alert" className="notice bad mb-4">{error}</div>}
         {proxError && <div role="alert" className="notice bad mb-4">{proxError}</div>}
-        <div key={activeTab} className={['network','notifications','updates'].includes(activeTab)?'':'settings-body panel'}>
+        <div key={activeTab} className={['network','notifications','updates','registrar'].includes(activeTab)?'':'settings-body panel'}>
           {activeTab==='network' && <NetworkSettings form={form} setForm={setForm} save={handleSave} subnet={subnet} cidr={subnetCIDR(subnet)} showFree={showFreeInList} onFree={onToggleShowFreeInList} open={navigate}/>}
 
             {/* ── DNS TAB ── */}
@@ -3021,6 +3021,7 @@ function SettingsModal({ backLabel,open,config, onSave, onClose, onClear, locati
             )}
 
             {/* ── NOTIFICATIONS TAB ── */}
+            {activeTab === 'registrar' && <ModalSuspense><DomainsView embedded initialSettings mark={mark} /></ModalSuspense>}
             {activeTab === 'notifications' && (
               <ModalSuspense><NotificationSettings mark={mark}/></ModalSuspense>
             )}
@@ -5916,7 +5917,6 @@ export default function IPAddressManager() {
           }}
           onClose={() => setShowSettings(false)}
           dark={darkMode} toggle={()=>setTheme(darkMode?'light':'dark')}
-          onRegistrar={() => open('domains','registrars',true)}
           onOpenWatch={() => open('watch','ledger',true)}
           onClear={() => {
             // Only clear IP entries that belong to the active network
@@ -5953,7 +5953,7 @@ export default function IPAddressManager() {
           onSaveProxmoxSyncConfig={handleSaveProxmoxSyncConfig}
           onRunProxmoxSync={handleRunProxmoxSync}
           updateAvailable={topLevelVersionInfo?.updateAvailable}
-          initialTab={settingsSections.some(x=>x.id===route.section&&x.id!=='registrar')?route.section:'network'}
+          initialTab={settingsSections.some(x=>x.id===route.section)?route.section:'network'}
         />
       )}
 

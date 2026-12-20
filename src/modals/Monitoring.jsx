@@ -1,5 +1,6 @@
-import {Diagnostics} from './Discovery';
-import {rememberSection} from '../shared/navigation';
+import { alertText, elapsed } from '../../server/lib/alertText.mjs';
+import { Diagnostics } from './Discovery';
+import { rememberSection } from '../shared/navigation';
 import Workspace, { confirmLeave, useDraftWarning } from '../Workspace';
 import React, { useState, useEffect, useRef } from 'react';
 import {
@@ -183,13 +184,18 @@ async function api(path, method = 'GET', body, base = root) {
   return data;
 }
 const date = (x) => (x ? new Date(x).toLocaleString() : 'No checks yet');
-const state = (m) => (
-  <Chip c={{ up: 'good', down: 'bad', pending: 'warn' }[m.state] || 'grey'}>{m.state}</Chip>
-);
+const state = (m) =>
+  m.scheduledMaintenance ? (
+    <Chip c="grey">Maintenance</Chip>
+  ) : m.slow && m.enabled ? (
+    <Chip c="warn">Slow</Chip>
+  ) : (
+    <Chip c={{ up: 'good', down: 'bad', pending: 'warn' }[m.state] || 'grey'}>{m.state}</Chip>
+  );
 const select = (title, v, items, set) => (
   <label className="field">
     {title}
-    <select value={v || ''} onChange={(e) => set(e.target.value)}>
+    <select aria-label={title} value={v || ''} onChange={(e) => set(e.target.value)}>
       {items.map((x) => (
         <option key={x.id} value={x.id}>
           {x.name}
@@ -241,6 +247,7 @@ function Chart({ id, stamp }) {
               {r.failures} failed / {r.total} observations
             </span>
           </div>
+          {r.meanMs != null && <p className="mut">Mean response {r.meanMs} ms</p>}
           <div className="chart">
             <svg viewBox="0 0 680 160" aria-label="Response time by time of check">
               {[0, 0.5, 1].map((j) => (
@@ -474,7 +481,9 @@ function Provider({ s, run, mark }) {
           if (x !== tab && confirmLeave(dirty)) go(x);
         }}
       />
-      {tab==='Discovery & delivery'? <Diagnostics mark={changed}/> : tab === 'Application events' ? (
+      {tab === 'Discovery & delivery' ? (
+        <Diagnostics mark={changed} />
+      ) : tab === 'Application events' ? (
         <Events {...{ data, run, reload, changed }} />
       ) : (
         <Destination {...{ data, s, run, reload, changed }} />
@@ -482,6 +491,186 @@ function Provider({ s, run, mark }) {
     </div>
   );
 }
+function MessageOptions({ rule, r, kind }) {
+  const [example, choose] = useState('5'),
+    [screen, show] = useState('Lock screen');
+  useEffect(() => {
+    if (!rule.group && example === 'drops') choose('1');
+  }, [rule.group, example]);
+  const delay = rule.criticalNow && example === 'critical' ? 0 : rule.delay;
+  const minutes = example === 'drops' ? 1 : example === 'critical' ? 1 : example === 'slow' ? 5 : +example;
+  const isSlow = example === 'slow',
+    isCritical = example === 'critical';
+  const m = {
+    name: isCritical ? 'Primary DNS' : isSlow ? 'Home Assistant' : 'Office camera',
+    kind: isCritical ? 'dns' : isSlow ? 'https' : 'ping',
+    detail: 'DNS lookup failed',
+    misses: 3,
+    slowMs: 1000,
+    responseMs: isSlow ? 2450 : 12,
+  };
+  const t = Date.UTC(2026, 11, 20, 9, 14);
+  const cards = [];
+  if (
+    (minutes * 60 > delay || (example === 'drops' && rule.group)) &&
+    (!rule.quiet ||
+      (rule.override && isCritical) ||
+      !(rule.start < rule.end ? 9 >= rule.start && 9 < rule.end : 9 >= rule.start || 9 < rule.end)) &&
+    (rule.route !== 'critical' || isCritical)
+  ) {
+    const add = (type, s) => {
+      const dt = new Date(t + s * 1000),
+        up = type === 'recovery' || type === 'group';
+      const card = alertText(
+        rule,
+        { ...m, ...(up ? { responseMs: 12 } : {}) },
+        { openedAt: new Date(t).toISOString(), resolvedAt: up ? dt.toISOString() : null, slow: isSlow },
+        '192.0.2.14',
+        type,
+        +dt,
+      );
+      cards.unshift({ ...card, time: dt.toISOString().slice(11, 16) });
+    };
+    if (example === 'drops' && rule.group) {
+      add('group', 360);
+    } else {
+      if (rule.route !== 'recovery') {
+        add('failure', delay);
+        if (rule.repeat)
+          for (let n = delay + rule.repeat * 60; n < minutes * 60; n += rule.repeat * 60) add('failure', n);
+      }
+      if (rule.recover || rule.route === 'recovery') add('recovery', minutes * 60);
+    }
+  }
+  return (
+    <div className="pile mt">
+      <div className="fields">
+        {select(
+          'Alert delay',
+          String(rule.delay),
+          [0, 60, 120, 300].map((n) => ({ id: String(n), name: n ? n / 60 + ' min' : 'Immediately' })),
+          r('delay', true).set,
+        )}
+        {select(
+          'Message style',
+          rule.format,
+          ['compact', 'standard', 'detailed'].map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1) })),
+          r('format').set,
+        )}
+      </div>
+      <p className="mut">
+        The delay starts after the failure threshold. If the service recovers in time, you’ll see the incident
+        in history without an alert.
+      </p>
+      <T l="Skip the delay for critical services" {...r('criticalNow')} />
+      <T
+        l="Group repeated outages"
+        d="From the third outage in 10 minutes, send one update for non-critical services."
+        {...r('group')}
+      />
+      <T
+        l="Hide IP addresses"
+        d="Omit device addresses from service alerts. Check the monitor name for other private details."
+        {...r('hideIP')}
+      />
+      <F
+        l="IP Manager URL for incident links (optional)"
+        placeholder="https://ip.example.org"
+        {...r('appUrl')}
+      />
+      <details className="msgPreview" open>
+        <summary>Message preview</summary>
+        {select(
+          'Example',
+          example,
+          [
+            { id: '1', name: 'Office camera · 1 min' },
+            { id: '5', name: 'Office camera · 5 min' },
+            { id: '32', name: 'Office camera · 32 min' },
+            { id: 'critical', name: 'Critical DNS · 1 min' },
+            { id: 'slow', name: 'Slow response · 5 min' },
+            ...(rule.group ? [{ id: 'drops', name: 'Three brief drops in 10 minutes' }] : []),
+          ],
+          choose,
+        )}
+        {kind === 'ntfy' && <Tabs opts={['Lock screen', 'ntfy inbox']} v={screen} set={show} />}
+        <div className={kind === 'ntfy' && screen === 'Lock screen' ? 'pushSample' : 'inboxSample'}>
+          {!cards.length && <div>No alerts for this example.</div>}
+          {cards.map((c) => (
+            <div key={c.time}>
+              <small>
+                {kind} · {c.time}
+              </small>
+              <b>
+                {{ red_circle: '🔴', orange_circle: '🟠', green_circle: '🟢' }[c.tag]} {c.title}
+              </b>
+              {c.body}
+              {rule.appUrl && <div>View incident ↗</div>}
+            </div>
+          ))}
+        </div>
+        <small className="mut">Example messages at 09:14 server time. Nothing is sent.</small>
+      </details>
+    </div>
+  );
+}
+function Windows({ windows = [], set }) {
+  const [start, begin] = useState(''),
+    [end, finish] = useState(''),
+    [weekly, repeat] = useState(false);
+  const a = Date.parse(start),
+    b = Date.parse(end);
+  const ok = b > a && b > Date.now() && (!weekly || b - a < 604800000) && windows.length < 20;
+  return (
+    <details className="msgPreview" open={windows.length > 0}>
+      <summary>Maintenance windows ({windows.length})</summary>
+      <p className="mut">
+        Checks continue while alerts are paused. Times are local to this browser. Weekly windows repeat every
+        seven days at the same UTC time.
+      </p>
+      {windows.map((w, i) => (
+        <div className="kv" key={i}>
+          <span>
+            {date(w.start)} – {date(w.end)} {w.weekly ? '· Weekly' : ''}
+          </span>
+          <button className="tx" onClick={() => set(windows.filter((x) => x !== w))}>
+            Remove
+          </button>
+        </div>
+      ))}
+      <div className="fields">
+        <label className="field">
+          Starts
+          <input type="datetime-local" value={start} onChange={(e) => begin(e.target.value)} />
+        </label>
+        <label className="field">
+          Ends
+          <input type="datetime-local" value={end} onChange={(e) => finish(e.target.value)} />
+        </label>
+      </div>
+      <T l="Repeat weekly" v={weekly} set={repeat} />
+      {start && end && !ok && (
+        <p className="notice warn">
+          Choose an end after the start and in the future. Weekly windows must be shorter than seven days.
+          Limit 20 windows.
+        </p>
+      )}
+      <button
+        className="nx"
+        disabled={!ok}
+        onClick={() => {
+          set([...windows, { start: new Date(a).toISOString(), end: new Date(b).toISOString(), weekly }]);
+          begin('');
+          finish('');
+        }}
+      >
+        Add window
+      </button>{' '}
+      <small className="mut">Save the monitor to apply changes.</small>
+    </details>
+  );
+}
+
 function Destination({ s, run, data, reload, changed: markDraft }) {
   const [feedback, note] = useState('');
   async function copy(text) {
@@ -511,6 +700,14 @@ function Destination({ s, run, data, reload, changed: markDraft }) {
     recover: true,
     override: false,
     repeat: 0,
+    delay: old ? 0 : 120,
+    criticalNow: true,
+    group: false,
+    format: 'standard',
+    hideIP: true,
+    appUrl: '',
+    reportTime: '08:00',
+    sections: ['availability', 'incidents'],
     ...old?.rule,
     ...v.rule,
   };
@@ -682,7 +879,7 @@ function Destination({ s, run, data, reload, changed: markDraft }) {
             <div className="fl mt wrap">
               <B
                 onClick={() => {
-                  if (changed && !confirmLeave(Object.keys(v).some(k=>k!=='rule'))) return;
+                  if (changed && !confirmLeave(Object.keys(v).some((k) => k !== 'rule'))) return;
                   set({ rule: v.rule });
                   change(!changed);
                 }}
@@ -730,6 +927,7 @@ function Destination({ s, run, data, reload, changed: markDraft }) {
               r('repeat', true).set,
             )}
           </div>
+          <MessageOptions rule={rule} r={r} kind={kind} />
           <T l="Recovery messages" {...r('recover')} />
           <T l="Quiet hours" d="Server local time" {...r('quiet')} />
           {rule.quiet && (
@@ -742,7 +940,35 @@ function Destination({ s, run, data, reload, changed: markDraft }) {
               <T l="Allow critical alerts through" {...r('override')} />
             </>
           )}
-          <T l="Daily summary" d="08:00 server time" {...r('daily')} />
+          <T l="Daily summary" d={rule.reportTime + ' server time'} {...r('daily')} />
+          {rule.daily && (
+            <div className="slab">
+              <label className="field">
+                Send at
+                <input
+                  type="time"
+                  value={rule.reportTime}
+                  onChange={(e) => r('reportTime').set(e.target.value)}
+                />
+              </label>
+              {Object.entries({
+                availability: 'Checks up now',
+                incidents: 'Open and resolved incidents',
+                discovery: 'New devices in the last 24 hours',
+                renewals: 'Domains due in 30 days',
+              }).map(([key, label]) => (
+                <T
+                  key={key}
+                  l={label}
+                  v={rule.sections.includes(key)}
+                  set={(on) =>
+                    r('sections').set(on ? [...rule.sections, key] : rule.sections.filter((x) => x !== key))
+                  }
+                />
+              ))}
+              <p className="mut">Daily reports follow their own schedule, even during quiet hours.</p>
+            </div>
+          )}
           <div className="mt">
             <B
               main
@@ -1072,7 +1298,8 @@ function MonitoringContent({
   dark,
   toggle,
   initialPage = 0,
-  backLabel,open: openWorkspace,
+  backLabel,
+  open: openWorkspace,
   container: ref,
   embedded,
   dirty,
@@ -1084,20 +1311,27 @@ function MonitoringContent({
     [message, notify] = useState(''),
     [busy, wait] = useState(false);
   const [trust, setTrust] = useState({});
-  useEffect(()=>{
-    let active=true;
-    if(!embedded && page===1) api('/review','GET',undefined,'/api/discovery').then(x=>{
-      if(active)setTrust(Object.fromEntries(x.devices.map(d=>[d.id,d.status])));
-    }).catch(()=>{});
-    return ()=>{active=false};
-  },[page,embedded]);
+  useEffect(() => {
+    let active = true;
+    if (!embedded && page === 1)
+      api('/review', 'GET', undefined, '/api/discovery')
+        .then((x) => {
+          if (active) setTrust(Object.fromEntries(x.devices.map((d) => [d.id, d.status])));
+        })
+        .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [page, embedded]);
   const [deviceID, pick] = useState(''),
     [serviceID, selectService] = useState(''),
-    [incidentID, focus] = useState('');
+    [incidentID, focus] = useState(
+      () => globalThis.location?.hash.match(/^#monitoring\/6\/([a-f0-9-]{36})$/)?.[1] || '',
+    );
   const [q, query] = useState(''),
     [filter, filterBy] = useState('All'),
     [policy, change] = useState(),
-    [draft, edit] = useState(),
+    [draft, setMonitorDraft] = useState(),
     [beat, secret] = useState('');
   const seq = useRef(0),
     locked = useRef(false);
@@ -1141,13 +1375,14 @@ function MonitoringContent({
   const d = host(deviceID) || devices[0],
     m = services.find((x) => x.id === serviceID) || services.find((x) => !x.automatic) || services[0];
   const open = incidents.filter((i) => i.state === 'open'),
-    incident = incidents.find((i) => i.id === incidentID) || open[0] || incidents[0];
+    incident = incidentID ? incidents.find((i) => i.id === incidentID) : open[0] || incidents[0];
   const checks = (id) => services.filter((m) => m.deviceID === id);
   const go = (i) => {
     if (i === 9) return onClose();
+    if (i !== 3) mark(false);
     notify('');
     fail('');
-    if(!embedded) rememberSection(i);
+    if (!embedded) rememberSection(i);
     show(i);
     ref.current?.scrollTo(0, 0);
   };
@@ -1164,8 +1399,14 @@ function MonitoringContent({
     focus(x.id);
     go(6);
   };
+  const edit = (value) => {
+    mark(true);
+    setMonitorDraft(value);
+  };
+  useDraftWarning(!embedded && page === 3 && dirty);
   const editor = (x) => {
-    edit(
+    mark(false);
+    setMonitorDraft(
       x || {
         name: '',
         kind: 'https',
@@ -1181,7 +1422,9 @@ function MonitoringContent({
     );
     go(3);
   };
-  useEffect(()=>{if(page===3&&!draft&&d)editor()},[page,d?.id]);
+  useEffect(() => {
+    if (page === 3 && !draft && d) editor();
+  }, [page, d?.id]);
   const nav = (i) => (i === 2 && d ? device(d) : i === 3 ? editor() : go(i));
   function field(k, num = false) {
     return { v: draft[k], set: (x) => edit({ ...draft, [k]: num ? Number(x) : x }) };
@@ -1207,7 +1450,7 @@ function MonitoringContent({
     row(
       AlertTriangle,
       i.name,
-      date(i.openedAt),
+      date(i.openedAt) + ' · ' + elapsed((Date.parse(i.resolvedAt) || Date.now()) - Date.parse(i.openedAt)),
       () => review(i),
       <Chip c={i.state === 'resolved' ? 'good' : 'bad'}>
         {i.state === 'resolved'
@@ -1221,7 +1464,13 @@ function MonitoringContent({
       i.state === 'open' ? 'bad' : 'good',
     );
   const add = (
-    <B main onClick={() => editor()} disabled={!devices.length}>
+    <B
+      main
+      onClick={() => {
+        if (confirmLeave(dirty)) editor();
+      }}
+      disabled={!devices.length}
+    >
       <Plus size={16} />
       Add monitor
     </B>
@@ -1239,7 +1488,7 @@ function MonitoringContent({
       (x.name + ' ' + x.ip).toLowerCase().includes(q.toLowerCase()) &&
       (filter === 'All' ||
         (filter === 'Attention' && alerts.some((a) => a.deviceID === x.id)) ||
-        (filter === 'Not approved' && (trust[x.id] ? trust[x.id]!=='Trusted' : !x.policy.trusted)) ||
+        (filter === 'Not approved' && (trust[x.id] ? trust[x.id] !== 'Trusted' : !x.policy.trusted)) ||
         filter.toLowerCase() === x.policy.profile),
   );
   const p = policy || d?.policy;
@@ -1275,8 +1524,12 @@ function MonitoringContent({
               <P l="Needs attention" r={<Chip c={open.length ? 'bad' : 'good'}>{open.length} open</Chip>}>
                 {open.slice(0, 4).map(issue)}
                 {!open.length && <div className="notice good">No open incidents</div>}
-                {row(Shield,'Review device trust','Known, new and changed identities',()=>openWorkspace('discovery','review',true))}
-                {row(Activity,'Dependencies','Trace impact and preview outages',()=>openWorkspace('discovery','dependencies',true))}
+                {row(Shield, 'Review device trust', 'Known, new and changed identities', () =>
+                  openWorkspace('discovery', 'review', true),
+                )}
+                {row(Activity, 'Dependencies', 'Trace impact and preview outages', () =>
+                  openWorkspace('discovery', 'dependencies', true),
+                )}
                 {row(Bell, 'Notification settings', s.providers.length + ' destinations', () => go(5))}
               </P>
             </div>
@@ -1463,7 +1716,12 @@ function MonitoringContent({
             <P
               l={draft.id ? 'Edit monitor' : 'New service'}
               r={
-                <button className="tx" onClick={() => editor()}>
+                <button
+                  className="tx"
+                  onClick={() => {
+                    if (confirmLeave(dirty)) editor();
+                  }}
+                >
                   Start new
                 </button>
               }
@@ -1522,6 +1780,22 @@ function MonitoringContent({
                     {...field('condition')}
                   />
                 )}
+                <b>Check profile</b>
+                <Tabs
+                  opts={['Sensitive', 'Standard', 'Tolerant']}
+                  v={['Sensitive', 'Standard', 'Tolerant'].find(
+                    (_, i) => draft.intervalSeconds === [30, 60, 120][i] && draft.failures === [2, 3, 5][i],
+                  )}
+                  set={(v) => {
+                    const i = ['Sensitive', 'Standard', 'Tolerant'].indexOf(v);
+                    edit({
+                      ...draft,
+                      intervalSeconds: [30, 60, 120][i],
+                      failures: [2, 3, 5][i],
+                      slowMs: draft.slowMs ? [500, 1000, 2000][i] : 0,
+                    });
+                  }}
+                />
                 <div className="fields">
                   <F l="Interval · seconds" {...field('intervalSeconds', true)} />
                   <F l="Consecutive failures" {...field('failures', true)} />
@@ -1533,6 +1807,29 @@ function MonitoringContent({
                   (x) => field('parentID').set(x || null),
                 )}
               </div>
+              {draft.kind !== 'heartbeat' && (
+                <>
+                  <T
+                    l="Slow response warning"
+                    d="Successful checks still count towards uptime."
+                    v={draft.slowMs === '' || !!draft.slowMs}
+                    set={(v) => field('slowMs').set(v ? 1000 : 0)}
+                  />
+                  {(draft.slowMs === '' || !!draft.slowMs) && (
+                    <label className="field">
+                      Warn above (ms)
+                      <input
+                        type="number"
+                        min="1"
+                        max="600000"
+                        value={draft.slowMs}
+                        onChange={(e) => field('slowMs').set(e.target.value)}
+                      />
+                    </label>
+                  )}
+                </>
+              )}
+              <Windows key={draft.id || 'new'} windows={draft.windows} set={field('windows').set} />
               <T l="Critical service" {...field('critical')} />
               <T l="Enabled" {...field('enabled')} />
             </P>
@@ -1564,7 +1861,7 @@ function MonitoringContent({
                       const r = await api(
                         '/services' + (draft.id ? '/' + draft.id : ''),
                         draft.id ? 'PATCH' : 'POST',
-                        draft,
+                        { ...draft, slowMs: Number(draft.slowMs || 0) },
                       );
                       if (r.secret)
                         secret('POST /api/heartbeat/' + r.id + ' · Authorization: Bearer ' + r.secret);
@@ -1603,8 +1900,14 @@ function MonitoringContent({
               <Chart id={m.id} stamp={m.checkedAt} />
               <P l="Latest result" r={state(m)}>
                 <div className="slab">
+                  {m.responseMs != null && m.responseMs + ' ms · '}
                   {m.detail || 'No result yet'} · {date(m.checkedAt)}
                 </div>
+                {m.windows?.map((w, i) => (
+                  <p key={i} className="mut">
+                    Maintenance · {date(w.start)} – {date(w.end)} {w.weekly ? '· Weekly' : ''}
+                  </p>
+                ))}
                 {host(m.deviceID) &&
                   row(Server, host(m.deviceID).name, host(m.deviceID).ip, () => device(host(m.deviceID)))}
                 {!m.automatic && row(Settings, 'Edit monitor', kinds[m.kind], () => editor(m))}
@@ -1621,7 +1924,14 @@ function MonitoringContent({
       case 6:
         return !incident ? (
           <P l="Incidents">
-            <div className="slab">No incidents recorded.</div>
+            <div className="slab">
+              {incidentID ? 'This incident is no longer available.' : 'No incidents recorded.'}
+              {incidentID && (
+                <button className="tx" onClick={() => focus('')}>
+                  View recent incidents
+                </button>
+              )}
+            </div>
           </P>
         ) : (
           <div className="split">
@@ -1630,6 +1940,11 @@ function MonitoringContent({
                 l={incident.name}
                 r={<Chip c={incident.state === 'open' ? 'bad' : 'good'}>{incident.state}</Chip>}
               >
+                <p className="mut">
+                  {incident.slow ? 'Slow response' : 'Service incident'} ·{' '}
+                  {elapsed((Date.parse(incident.resolvedAt) || Date.now()) - Date.parse(incident.openedAt))} ·{' '}
+                  {date(incident.openedAt)}
+                </p>
                 {incident.state === 'open' && (
                   <div className="fl wrap">
                     {[
@@ -1754,11 +2069,15 @@ function MonitoringContent({
     <Workspace
       title="Monitoring"
       backLabel={backLabel}
-      sections={[...sections,{id:'review',group:'Discovery',label:'Device trust',icon:Shield},{id:'dependencies',group:'Discovery',label:'Dependencies',icon:Activity}]}
+      sections={[
+        ...sections,
+        { id: 'review', group: 'Discovery', label: 'Device trust', icon: Shield },
+        { id: 'dependencies', group: 'Discovery', label: 'Dependencies', icon: Activity },
+      ]}
       active={page}
       select={(i) => {
         if (i !== 9 && !confirmLeave(dirty)) return false;
-        if(typeof i==='string')return openWorkspace('discovery',i,true);
+        if (typeof i === 'string') return openWorkspace('discovery', i, true);
         nav(i);
       }}
       onClose={onClose}

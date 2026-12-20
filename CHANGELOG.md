@@ -6,6 +6,16 @@ The current version's release notes are always shown in [README.md](./README.md)
 
 ---
 
+## v2.25.0
+
+- Set an alert delay per destination, skip it for critical monitors, group repeated outages and preview messages. ntfy titles identify the service. Recovery messages include elapsed time and follow accepted deliveries, with a separate recovery-only route.
+- Choose daily report sections and delivery time. Add optional HTTPS incident links and control whether messages include the device address.
+- Set check profiles, response warnings and one-off or weekly maintenance windows. Successful slow checks still count towards availability.
+- Follow discovery setup, review address matches, private MACs and stale records, and see the next scan countdown. Domain Registrars keeps its original sidebar.
+- API impact. The routes, capabilities and apiVersion 1.4 remain unchanged. Optional service, notification, incident, discovery and history fields are documented in the [API guide](https://github.com/xy-io/ip-manager/wiki/API). Existing clients can ignore them.
+
+---
+
 ## v2.24.0
 
 Open **Tools → Discovery & device trust** to review managed devices, new identities and MAC changes. Approve known devices in batches, ignore a device or set a temporary guest period. Decisions only affect review status. IP cards and availability profiles keep their existing settings.

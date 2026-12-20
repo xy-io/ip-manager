@@ -1,21 +1,17 @@
 # IP Address Manager roadmap
 
-**Current release [v2.24.0](https://github.com/xy-io/ip-manager/releases/tag/v2.24.0)** · Updated 18 December 2026
+**Current release [v2.25.0](https://github.com/xy-io/ip-manager/releases/tag/v2.25.0)** · Updated 20 December 2026
 
-[Discovery and device trust](https://github.com/xy-io/ip-manager/wiki/Discovery) now includes a review queue, temporary guests, scan history and ntfy rules. Preview outages in Monitoring → Dependencies.
+Set a delay for [service alerts](https://github.com/xy-io/ip-manager/wiki/Notifications), review slow responses and schedule [maintenance](https://github.com/xy-io/ip-manager/wiki/Monitoring). Use the [discovery guide](https://github.com/xy-io/ip-manager/wiki/Discovery) for your first scan. The dashboard cards keep their existing layout.
 
-The full-page [Settings guide](https://github.com/xy-io/ip-manager/wiki/Settings) covers all 15 sections. Settings, Monitoring, Network Watch and Domain Tracker now share navigation and theme controls. The dashboard cards keep the same layout.
-
-Open **Monitoring** above the IP cards to add service checks, review incidents and send alerts through ntfy or another destination. Checks and publishing start off. Existing IP cards and the discovery ledger stay in place.
-
-See the [upgrade and recovery instructions](https://github.com/xy-io/ip-manager/wiki/Updating) and the [Word roadmap](https://ip-manager.app/IP_Manager_Roadmap.docx). Four optional registrars remain supported. Multiple accounts per provider remain under consideration.
+See the [upgrade and recovery instructions](https://github.com/xy-io/ip-manager/wiki/Updating) and [Word roadmap](https://ip-manager.app/IP_Manager_Roadmap.docx).
 
 ## Proposed releases
 
-- **v2.25.0** · Explore passkeys with password fallback and named accounts with read-only access. Coordinate native discovery support with the iOS project.
-- **Later** · Review additional monitor import formats. Evaluate long-term history storage, external probes and additional integrations after measuring server load.
+- **v2.26.0** · Named accounts, administrator, editor and read-only roles, passkeys with password fallback, session management and individual API permissions. Add a Notification Centre with a bell, per-user unread counts, searchable history, acknowledgement and snooze controls.
+- **Later** · Review additional monitor import formats, multiple registrar accounts, long-term storage and external probes. Measure server load before adding integrations.
 
-Targets may change. No release dates are set.
+Release dates remain open.
 
 ## Ongoing engineering work
 
@@ -28,7 +24,7 @@ Targets may change. No release dates are set.
 | Priority | Work | Scope |
 | --- | --- | --- |
 | High | Passkeys | WebAuthn sign-in with a password fallback |
-| High | Multi-user access | Named administrator and read-only accounts |
+| High | Multi-user access | Named administrator, editor and read-only accounts |
 | Medium | IPv6 | Manage IPv6 addresses and subnets alongside IPv4 |
 
 **Under consideration** — SNMP discovery for managed switches and routers, rogue DHCP detection, and better recognition of devices that change their MAC address.
@@ -46,6 +42,7 @@ See the [changelog](./CHANGELOG.md) for full release notes.
 
 | Version | Feature |
 |---------|---------|
+| v2.25.0 | Alert delays, daily summaries, response warnings, maintenance windows, discovery guidance and registrar navigation |
 | v2.24.0 | Device review, guest expiry, discovery alerts, delivery history, dependency previews and browser navigation |
 | v2.23.0 | Full-page Settings, search, shared navigation, consistent branding, mobile section menus and draft warnings |
 | v2.22.1 | Unified notification settings, ntfy phone setup, shared destinations and verified test results |

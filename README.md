@@ -48,13 +48,25 @@ You can paste your full network address (e.g. `192.168.0.0` or `172.16.0.0`) and
 
 ## Latest releases
 
+### v2.25.0 — Alert delays and scheduled maintenance
+
+If a camera often drops out for a minute, open **Notifications** and set **Alert delay** to two minutes. Short outages stay in incident history. Existing destinations keep immediate alerts until you change the delay.
+
+Choose **Edit monitor** to set a response time limit or schedule maintenance. Checks continue while alerts are paused. Recovery messages show how long the incident lasted.
+
+**Discovery** now helps you set up the first scan and review matching or stale records. Open **Domain Registrars** from Settings to keep the Settings sidebar.
+
+[Notification settings](https://github.com/xy-io/ip-manager/wiki/Notifications)
+
+---
+
 ### v2.24.0 — Discovery, device trust and navigation
 
 Open **Tools → Discovery & device trust** to review managed devices, new identities and MAC changes. Approve known devices in batches, ignore a device or set a temporary guest period. Decisions only affect review status. IP cards and availability profiles keep their existing settings.
 
 Use **Settings → Discovery & Presence** to schedule discovery. **Notifications → Discovery & delivery** shows provider attempts and optional ntfy alerts. Start quietly with a baseline. **Monitoring → Dependencies** lets you preview an outage without sending alerts.
 
-**Settings → Domain Registrars** now opens the registrar directly. Use Back to return to your previous section.
+Open **Domain Registrars** in Settings or manage accounts from Domain Tracker.
 
 [Discovery guide](https://github.com/xy-io/ip-manager/wiki/Discovery)
 
@@ -72,25 +84,17 @@ For v2.21.5 or later, use Settings → Updates or the terminal. On v2.21.4 and e
 
 ---
 
-### v2.22.1 — Notifications in one place
-
-Open **Settings → Notifications** or **Monitoring → Notifications**. For ntfy, copy the topic, subscribe on your phone and send a test. The QR code opens the web feed. Check the phone itself to confirm receipt.
-
-Under **Application events**, keep your existing URL or choose a saved destination. Existing delivery settings stay in place. Incident quiet hours and repeats apply only to monitoring.
-
-[Notification guide](https://github.com/xy-io/ip-manager/wiki/Notifications)
-
----
-
 [Full release history](./CHANGELOG.md) · [Roadmap](./ROADMAP.md) · [Dashboard guide](https://github.com/xy-io/ip-manager/wiki/All-Devices)
 
 ## Screenshots
+
+Alert previews · [Light](https://ip-manager.app/screenshots/messages-light-250.png) · [Dark](https://ip-manager.app/screenshots/messages-dark-250.png) · [Mobile](https://ip-manager.app/screenshots/messages-mobile-250.png)
 
 Discovery · [Light](https://ip-manager.app/screenshots/discovery-light-240.png) · [Dark](https://ip-manager.app/screenshots/discovery-dark-240.png) · [Mobile](https://ip-manager.app/screenshots/discovery-mobile-240.png)
 
 Settings · [Light](https://ip-manager.app/screenshots/settings-light-240.png) · [Dark](https://ip-manager.app/screenshots/settings-dark-240.png) · [Mobile](https://ip-manager.app/screenshots/settings-mobile-240.png)
 
-> The v2.24.0 dashboard with sample devices. [View dark mode](https://ip-manager.app/screenshots/dashboard-dark-240.png).
+> The dashboard with sample devices. [View dark mode](https://ip-manager.app/screenshots/dashboard-dark-240.png).
 
 ![IP Address Manager Preview](https://ip-manager.app/screenshots/dashboard-light-240.png)
 

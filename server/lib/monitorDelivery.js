@@ -20,6 +20,13 @@ function checkDestination(p) {
 }
 async function deliver(p, message, urgent = false, request = fetch, mailer = require('nodemailer')) {
   checkDestination(p);
+  const card = typeof message === 'object' ? message : null;
+  const title = card?.title || 'IP Manager';
+  if (card)
+    message =
+      (['ntfy', 'Gotify', 'Home Assistant', 'SMTP', 'Pushover'].includes(p.kind) ? '' : title + '\n') +
+      card.body +
+      (card.click && p.kind !== 'ntfy' ? '\n' + card.click : '');
   let address = p.server.replace(/\/+$/, ''),
     headers = { 'Content-Type': 'application/json' };
   let body;
@@ -28,7 +35,8 @@ async function deliver(p, message, urgent = false, request = fetch, mailer = req
       address += '/' + p.topic;
       headers = {
         'Content-Type': 'text/plain; charset=utf-8',
-        Title: 'IP Manager',
+        Title: /^[ -~]+$/.test(title) ? title : '=?UTF-8?B?' + Buffer.from(title).toString('base64') + '?=',
+        ...(card ? { Tags: card.tag, ...(card.click ? { Click: card.click } : {}) } : {}),
         Priority: urgent ? 'high' : 'default',
       };
       if (p.token) headers.Authorization = 'Bearer ' + p.token;
@@ -37,11 +45,11 @@ async function deliver(p, message, urgent = false, request = fetch, mailer = req
     case 'Gotify':
       address += '/message';
       headers['X-Gotify-Key'] = p.token;
-      body = { title: 'IP Manager', message, priority: urgent ? 8 : 4 };
+      body = { title, message, priority: urgent ? 8 : 4 };
       break;
     case 'Pushover':
       address = 'https://api.pushover.net/1/messages.json';
-      body = { token: p.token, user: p.user, message, priority: urgent ? 1 : 0 };
+      body = { title, token: p.token, user: p.user, message, priority: urgent ? 1 : 0 };
       break;
     case 'Telegram':
       address = 'https://api.telegram.org/bot' + p.token + '/sendMessage';
@@ -53,7 +61,7 @@ async function deliver(p, message, urgent = false, request = fetch, mailer = req
     case 'Home Assistant':
       address += '/api/services/notify/notify';
       headers.Authorization = 'Bearer ' + p.token;
-      body = { title: 'IP Manager', message };
+      body = { title, message };
       break;
     case 'Webhook':
       if (p.token) headers.Authorization = 'Bearer ' + p.token;
@@ -72,7 +80,7 @@ async function deliver(p, message, urgent = false, request = fetch, mailer = req
           disableFileAccess: true,
           disableUrlAccess: true,
         })
-        .sendMail({ from: p.sender, to: p.topic, subject: 'IP Manager', text: message });
+        .sendMail({ from: p.sender, to: p.topic, subject: title, text: message });
       return;
   }
   const result = await request(address, {

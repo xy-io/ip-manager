@@ -153,7 +153,7 @@ function HelpModal({ onClose }) {
         </ul>
 
         <H3>Domain Tracker</H3>
-        <P>Open Tools → Domains to track expiry with free public registry lookups. These use the Registration Data Access Protocol (RDAP) to check dates and nameservers without a registrar login. Registrar settings lets you connect Cloudflare, Route 53 Domains, Namecheap or Porkbun and review new registrations before importing them. Manual entries use public lookups unless you select Choose matches or Link all and confirm. To undo a link, open Registration details on the domain card and choose Unlink for that registrar.</P>
+        <P>Open Settings → Domain Registrars to manage accounts without leaving Settings. Open Tools → Domains to track expiry with free public registry lookups. These use the Registration Data Access Protocol (RDAP) to check dates and nameservers without a registrar login. Registrar settings lets you connect Cloudflare, Route 53 Domains, Namecheap or Porkbun and review new registrations before importing them. Manual entries use public lookups unless you select Choose matches or Link all and confirm. To undo a link, open Registration details on the domain card and choose Unlink for that registrar.</P>
 
         <H3>Searching & filtering</H3>
         <P>Search by name, hostname, IP, MAC, service, location or tag. In All devices you can also search by source. Press <Kbd>/</Kbd> from anywhere to jump to it. Press <Kbd>Esc</Kbd> to clear.</P>
@@ -370,6 +370,8 @@ function HelpModal({ onClose }) {
         <H3>Choose your checks</H3>
         <P>Choose Always on to alert after consecutive failures, Intermittent to record presence silently, or Ignore to skip device checks. Add service monitors separately. Choose a parent to suppress related alerts during an outage.</P>
         <H3>Manage alerts</H3>
+        <P>Choose an alert delay under Notifications. For example, with a two-minute delay, a camera that recovers after one minute stays in incident history without sending an outage alert. Existing destinations keep immediate alerts until you change them.</P>
+        <P>Use the service editor to set a response limit or add maintenance windows. Checks still run during maintenance. Save the monitor to apply the dates.</P>
         <P>Settings and Monitoring open the same Notifications screen. Choose a destination, save and send a test. For ntfy, subscribe on your phone using the server and topic shown. Application events can use a saved destination or their own URL. They have separate triggers and do not follow incident quiet hours.</P>
         <P>Status pages start private. Review public names before publishing. Imported Kuma checks start paused.</P>
         <a className="text-indigo-600" href="https://github.com/xy-io/ip-manager/wiki/Monitoring" target="_blank" rel="noreferrer">Monitoring guide ↗</a>

@@ -93,7 +93,7 @@
 .monRoot.watch-page .panel {
   padding: 0;
 }
-.monRoot.domains-page .domain-app {
+.monRoot:is(.domains-page,:has(.embedded-registrars)) .domain-app {
   position: static;
   overflow: visible;
   background: transparent;
@@ -102,17 +102,17 @@
   --a: var(--sky);
   --c: var(--mint);
 }
-.monRoot.domains-page .domain-app .heading {
+.monRoot:is(.domains-page,:has(.embedded-registrars)) .domain-app .heading {
   margin-top: 0;
   padding-top: 0;
 }
-.monRoot.domains-page .domain-app .heading h1 {
+.monRoot:is(.domains-page,:has(.embedded-registrars)) .domain-app .heading h1 {
   font-size: 30px;
 }
-.monRoot.domains-page .domain-app .shade {
+.monRoot:is(.domains-page,:has(.embedded-registrars)) .domain-app .shade {
   z-index: 10;
 }
-html.dark .monRoot.domains-page .domain-app {
+html.dark .monRoot:is(.domains-page,:has(.embedded-registrars)) .domain-app {
   --accent: #adbcff;
 }
 @media (max-width: 1040px) {

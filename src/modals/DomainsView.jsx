@@ -1,5 +1,5 @@
-import {rememberSection} from '../shared/navigation';
-import Workspace,{useDraftWarning} from '../Workspace';
+import { rememberSection } from '../shared/navigation';
+import Workspace, { useDraftWarning } from '../Workspace';
 import React, { useState, useEffect } from 'react';
 import {
   Globe,
@@ -115,7 +115,16 @@ const groups = [
   ['Over 60 days', (d) => d > 60],
 ];
 
-export default function DomainsView({ backLabel,onClose, dark, toggle, initialSettings = false }) {
+const Inline = ({ children }) => children;
+export default function DomainsView({
+  embedded = false,
+  mark,
+  backLabel,
+  onClose,
+  dark,
+  toggle,
+  initialSettings = false,
+}) {
   const [settings, page] = useState(initialSettings),
     [rows, update] = useState([]),
     [accounts, setAccounts] = useState({}),
@@ -132,8 +141,13 @@ export default function DomainsView({ backLabel,onClose, dark, toggle, initialSe
     show(null);
     warn('');
   }, []);
-  useDraftWarning(!!dialog);
-  const ref = useModalA11y(dialog ? close : onClose);
+  const Frame = embedded ? Inline : Workspace;
+  React.useEffect(() => {
+    mark?.(!!dialog);
+    return () => mark?.(false);
+  }, [dialog, mark]);
+  useDraftWarning(!embedded && !!dialog);
+  const ref = useModalA11y(dialog ? close : onClose, !embedded || !!dialog);
   const cfg = accounts[provider] || {};
   const info = registrars[provider];
   const active = Object.values(accounts).some((c) => c.syncing || c.enriching);
@@ -218,15 +232,15 @@ export default function DomainsView({ backLabel,onClose, dark, toggle, initialSe
   );
   return (
     <div
-      className="monRoot monModal domains-page"
+      className={embedded ? 'domains-page embedded-registrars' : 'monRoot monModal domains-page'}
       ref={ref}
-      role="dialog"
-      aria-label="Domain Tracker"
-      aria-modal="true"
+      role={embedded ? 'region' : 'dialog'}
+      aria-label={embedded ? 'Domain Registrars' : 'Domain Tracker'}
+      aria-modal={embedded ? undefined : true}
       tabIndex={-1}
     >
       <div inert={dialog ? '' : undefined}>
-        <Workspace
+        <Frame
           title="Domains"
           active={settings ? 'registrars' : 'tracker'}
           select={(id) => {
@@ -235,9 +249,16 @@ export default function DomainsView({ backLabel,onClose, dark, toggle, initialSe
             page(id === 'registrars');
             ref.current?.scrollTo(0, 0);
           }}
-          backLabel={backLabel || (settings?'Back to Domain Tracker':undefined)}
-          onClose={settings&&!backLabel?()=>{rememberSection('tracker');page(false)}:onClose}
-          closeLabel={backLabel || (settings?'Back to Domain Tracker':'Close Domain Tracker')}
+          backLabel={backLabel || (settings ? 'Back to Domain Tracker' : undefined)}
+          onClose={
+            settings && !backLabel
+              ? () => {
+                  rememberSection('tracker');
+                  page(false);
+                }
+              : onClose
+          }
+          closeLabel={backLabel || (settings ? 'Back to Domain Tracker' : 'Close Domain Tracker')}
           dark={dark}
           toggle={toggle}
           sections={[
@@ -248,7 +269,7 @@ export default function DomainsView({ backLabel,onClose, dark, toggle, initialSe
           <div className="domain-app">
             <div className="heading">
               <div>
-                <h1>{settings ? 'Registrar settings' : 'Domain Tracker'}</h1>
+                <h1>{embedded ? 'Domain Registrars' : settings ? 'Registrar settings' : 'Domain Tracker'}</h1>
                 <p>
                   {settings
                     ? 'Connect an account to discover domains and monitor renewals.'
@@ -620,7 +641,7 @@ export default function DomainsView({ backLabel,onClose, dark, toggle, initialSe
               </div>
             )}
           </div>
-        </Workspace>
+        </Frame>
       </div>
       {dialog && (
         <div className="domain-app">

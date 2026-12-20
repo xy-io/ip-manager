@@ -1017,3 +1017,13 @@ html.dark .monRoot {
 .monRoot .nc .slab .kv {
   gap: 10px;
 }
+.monRoot .msgPreview{margin:14px 0;padding:14px;border:1px solid var(--edge);border-radius:14px;min-width:0}
+.monRoot .msgPreview summary,.monRoot .guide summary{cursor:pointer;font-weight:650}
+.monRoot .msgPreview>*+*,.monRoot .guide>div{margin-top:12px}
+.monRoot .msgPreview input{min-width:0;max-width:100%}
+.monRoot .pushSample,.monRoot .inboxSample{padding:14px;border-radius:18px;background:var(--well);overflow-wrap:anywhere}
+.monRoot .pushSample{background:linear-gradient(145deg,#2b4576,#43799a 60%,#204065)}
+.monRoot :is(.pushSample,.inboxSample)>div{padding:12px;white-space:pre-line;border-radius:15px;background:var(--paper);color:var(--ink);border:1px solid var(--edge)}
+.monRoot :is(.pushSample,.inboxSample)>div+div{margin-top:8px}
+.monRoot :is(.pushSample,.inboxSample) b{display:block;margin:4px 0}
+.monRoot .guide summary{list-style:disclosure-closed}.monRoot .guide[open] summary{list-style:disclosure-open}

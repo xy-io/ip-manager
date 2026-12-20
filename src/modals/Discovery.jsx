@@ -315,6 +315,81 @@ function Dependencies({ services, open }) {
     </div>
   );
 }
+function Countdown({ scan, refresh }) {
+  const [now, tick] = useState(Date.now);
+  const due = Date.parse(scan.nextScanAt);
+  useEffect(() => {
+    if (!due) return;
+    const timer = setInterval(() => tick(Date.now()), 1000);
+    const update = setTimeout(refresh, Math.max(3000, due - Date.now() + 2000));
+    return () => {
+      clearInterval(timer);
+      clearTimeout(update);
+    };
+  }, [scan.nextScanAt]);
+  if (!due || scan.running) return scanLabel(scan);
+  const seconds = Math.ceil((due - now) / 1000);
+  return (
+    <>
+      {scanLabel(scan)} ·{' '}
+      {seconds > 0 ? 'Next scan in ' + Math.floor(seconds / 60) + 'm ' + (seconds % 60) + 's' : 'Scan due'}
+    </>
+  );
+}
+function Setup({ data, nav, scanButton }) {
+  return (
+    <details className="panel guide" open={!data.baselineAt}>
+      <summary>Discovery setup</summary>
+      <Line
+        title="1. Check Network Watch"
+        detail={
+          data.watch
+            ? 'Network Watch is recording device identities.'
+            : 'Enable Network Watch to record identities across scans.'
+        }
+      >
+        <button className="nx" onClick={() => nav('watch')}>
+          Network Watch
+        </button>
+      </Line>
+      <Line
+        title="2. Check alert preferences"
+        detail={
+          data.rules?.baseline
+            ? 'The first scan records devices without sending new device alerts.'
+            : 'Check your alert rules before scanning.'
+        }
+      >
+        <button className="nx" onClick={() => nav('alerts')}>
+          Notifications
+        </button>
+      </Line>
+      <Line
+        title="3. Record a baseline"
+        detail={
+          data.baselineAt
+            ? 'Recorded ' + time(data.baselineAt)
+            : 'Run a scan on your configured networks. The first non-empty scan with Network Watch on sets the baseline.'
+        }
+      >
+        {scanButton}
+      </Line>
+      <Line
+        title="4. Choose a schedule"
+        detail={
+          data.scan.nextScanAt
+            ? 'Scheduled scans are on.'
+            : 'Scheduled scans are off. You can continue scanning manually.'
+        }
+      >
+        <button className="nx" onClick={() => nav('presence')}>
+          Scan settings
+        </button>
+      </Line>
+    </details>
+  );
+}
+
 export default function Discovery({ initial, open, backLabel, onClose, dark, toggle }) {
   const [page, setPage] = useState(
       ['overview', 'review', 'history', 'dependencies'].includes(initial) ? initial : 'overview',
@@ -328,6 +403,7 @@ export default function Discovery({ initial, open, backLabel, onClose, dark, tog
     [offset, skip] = useState(0),
     [detail, inspect] = useState(null),
     [hours, duration] = useState(24),
+    [lens, setLens] = useState('All'),
     [busy, lock] = useState(false);
   const seq = useRef(0);
   const ref = useModalA11y(detail ? () => inspect(null) : onClose);
@@ -361,6 +437,7 @@ export default function Discovery({ initial, open, backLabel, onClose, dark, tog
   const rows = data?.devices || [],
     counts = (s) => rows.filter((x) => x.status === s).length;
   function reset() {
+    setLens('All');
     pick([]);
     skip(0);
     inspect(null);
@@ -368,7 +445,7 @@ export default function Discovery({ initial, open, backLabel, onClose, dark, tog
   }
   function nav(id) {
     if (id === 'alerts') return open('monitoring', '5', true);
-    if (id === 'registrar') return open('domains', 'registrars', true);
+    if (id === 'registrar') return open('settings', 'registrar', true);
     if (['presence', 'watch', 'settings'].includes(id))
       return open('settings', id === 'settings' ? 'network' : id, true);
     reset();
@@ -395,9 +472,26 @@ export default function Discovery({ initial, open, backLabel, onClose, dark, tog
       lock(false);
     }
   }
+  const stale = (x) => Date.parse(x.lastSeen) < Date.now() - 30 * 86400000;
+  const macCount = new Map();
+  for (const x of rows)
+    for (const id of new Set([x.mac, x.observed])) if (id) macCount.set(id, (macCount.get(id) || 0) + 1);
+  const suggested = (x) =>
+    x.managed &&
+    x.observed &&
+    x.observed === x.mac &&
+    !x.random &&
+    !x.duplicate &&
+    !stale(x) &&
+    !data.scan.stale &&
+    macCount.get(x.mac) === 1;
   const filtered = rows.filter(
       (x) =>
         x.status === filter &&
+        (lens === 'All' ||
+          (lens === 'Suggested' && suggested(x)) ||
+          (lens === 'Private' && x.random) ||
+          (lens === 'Stale' && stale(x))) &&
         [x.name, x.mac, x.observed, x.ip].join(' ').toLowerCase().includes(q.toLowerCase()),
     ),
     shown = filtered.slice(offset, offset + 10);
@@ -528,7 +622,7 @@ export default function Discovery({ initial, open, backLabel, onClose, dark, tog
               }
             </p>
           </div>
-          {['overview', 'history'].includes(page) && scanButton}
+          {(page === 'history' || (page === 'overview' && data?.baselineAt)) && scanButton}
         </div>
         {error && (
           <p role="alert" className="notice bad">
@@ -552,6 +646,7 @@ export default function Discovery({ initial, open, backLabel, onClose, dark, tog
         {!data && !error && 'Loading…'}
         {data && page === 'overview' && (
           <div className="pile">
+            <Setup data={data} nav={nav} scanButton={scanButton} />
             <div className="stats">
               {[
                 [data.monitor.devices.length, 'Managed', Server],
@@ -599,7 +694,11 @@ export default function Discovery({ initial, open, backLabel, onClose, dark, tog
                   ) : (
                     <p className="notice">Run a scan to start recording history.</p>
                   )}
-                  <Line icon={Clock} title="Background discovery" detail={scanLabel(data.scan)}>
+                  <Line
+                    icon={Clock}
+                    title="Background discovery"
+                    detail={<Countdown scan={data.scan} refresh={refresh} />}
+                  >
                     <button className="tx" onClick={() => nav('presence')}>
                       Configure →
                     </button>
@@ -701,6 +800,29 @@ export default function Discovery({ initial, open, backLabel, onClose, dark, tog
                 ))}
               </div>
               <Panel title={filter}>
+                <div className="fl wrap">
+                  {['All', ...(filter === 'Known' ? ['Suggested'] : []), 'Private', 'Stale'].map((x) => (
+                    <button
+                      key={x}
+                      className={'nx ' + (lens === x ? 'mainbtn' : '')}
+                      onClick={() => {
+                        reset();
+                        setLens(x);
+                      }}
+                    >
+                      {x}
+                    </button>
+                  ))}
+                </div>
+                <p className="hint">
+                  {lens === 'Suggested'
+                    ? 'The recorded MAC address matches the latest scan. Check the names before trusting these devices.'
+                    : lens === 'Stale'
+                      ? 'Last seen over 30 days ago. Entries with no date are excluded.'
+                      : lens === 'Private'
+                        ? 'Phones can change their private MAC address. Several records may belong to the same device.'
+                        : 'Search within this review group.'}
+                </p>
                 <input
                   type="search"
                   className="input mt"
@@ -737,7 +859,8 @@ export default function Discovery({ initial, open, backLabel, onClose, dark, tog
                     <div className="discText">
                       <b>{x.name}</b>
                       <p className="hint">
-                        {x.ip} · {x.observed || x.mac || 'No MAC recorded'} {x.random ? '· Private MAC' : ''}
+                        {x.ip} · {x.observed || x.mac || 'No MAC recorded'} {x.random ? '· Private MAC' : ''}{' '}
+                        {x.lastSeen ? ' · Last seen ' + time(x.lastSeen) : ''}
                       </p>
                     </div>
                     <span className={'chip ' + color(filter)}>
