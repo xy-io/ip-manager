@@ -9,6 +9,8 @@ See the [upgrade and recovery instructions](https://github.com/xy-io/ip-manager/
 ## Proposed releases
 
 - **v2.26.0** · Named accounts, administrator, editor and read-only roles, passkeys with password fallback, session management and individual API permissions. Add a Notification Centre with a bell, per-user unread counts, searchable history, acknowledgement and snooze controls.
+- **v2.27.0** · Add an optional, read-only Model Context Protocol (MCP) server. Authorised assistants can check inventory, monitor status, incidents, domain renewals, notification delivery and scan results. Keep MCP off by default. Give each connection separate permissions, an activity log and a way to revoke access. Keep credentials private.
+- **v2.28.0** · Let administrators enable specific MCP actions, such as reserving an IP address, adding a monitor, scheduling maintenance or acknowledging an incident. Check the user’s permissions, require confirmation for sensitive changes and record each action and its outcome.
 - **Later** · Review additional monitor import formats, multiple registrar accounts, long-term storage and external probes. Measure server load before adding integrations.
 
 Release dates remain open.
