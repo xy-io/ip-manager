@@ -24,10 +24,13 @@ const SESSION_IDLE_MS     = 7  * 24 * 60 * 60 * 1000; // 7 days without use
 const SESSION_ABSOLUTE_MS = 30 * 24 * 60 * 60 * 1000; // 30 days regardless
 const SESSION_SWEEP_MS    = 60 * 60 * 1000;           // tidy up hourly
 
-function createSession() {
+function createSession(owner="owner",req) {
   const token = crypto.randomBytes(32).toString('hex');
   const now = Date.now();
-  sessions.set(token, { expires: now + SESSION_ABSOLUTE_MS, lastSeen: now });
+  const agent=req?.headers?.['user-agent']||''
+  const device=['iPhone','iPad','Android','Windows','Macintosh','Linux'].find(x=>agent.includes(x))||'Browser'
+  const browser=agent.includes('Edg/')?'Edge':agent.includes('Chrome/')?'Chrome':agent.includes('Safari/')?'Safari':agent.includes('Firefox/')?'Firefox':''
+  sessions.set(token, { owner, id:crypto.randomUUID(), device:[device,browser].filter(Boolean).join(' · '), expires: now + SESSION_ABSOLUTE_MS, lastSeen: now });
   return token;
 }
 
@@ -113,6 +116,9 @@ setInterval(() => {
 module.exports = {
   SESSION_COOKIE,
   createSession,
+  info: token=>sessions.get(token),
+  list: owner=>[...sessions.values()].filter(x=>x.owner===owner&&x.expires>Date.now()&&Date.now()-x.lastSeen<=SESSION_IDLE_MS),
+  revoke(owner,id,except){for(const [token,s] of sessions)if(s.owner===owner&&(!id||s.id===id)&&token!==except)sessions.delete(token)},
   isValidSession,
   destroySession: (token) => sessions.delete(token),
   clearAllSessions: () => sessions.clear(),

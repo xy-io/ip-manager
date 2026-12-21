@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-route-53-domains": "3.1193.0",
+    "@simplewebauthn/server": "13.3.3",
     "bcryptjs": "^2.4.3",
     "better-sqlite3": "12.10.1",
     "cookie-parser": "^1.4.7",

@@ -26,6 +26,7 @@ const MANIFEST = path.join(ROOT, 'server', 'api-manifest.json');
 function currentSurface() {
   const files = [
     path.join(ROOT, 'server', 'index.js'),
+    path.join(ROOT, 'server', 'routes', 'accounts.js'),
     path.join(ROOT, 'server', 'routes', 'monitoring.js'),
     path.join(ROOT, 'server', 'routes', 'domains.js'),
     path.join(ROOT, 'server', 'routes', 'backup.js'),

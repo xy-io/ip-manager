@@ -10,7 +10,7 @@
 'use strict';
 
 const crypto = require('crypto');
-const { dbGet, dbSet } = require('./db');
+const { db, dbGet, dbSet } = require('./db');
 
 // ── API keys ──────────────────────────────────────────────────────────────────
 // Named, scoped keys let external clients (the iOS app, Home Assistant, scripts)
@@ -21,21 +21,26 @@ const { dbGet, dbSet } = require('./db');
 //   scope 'read'  → GET requests only
 //   scope 'write' → all methods (implies read)
 //
-// Keys are bearer credentials. They grant whatever their scope allows, with no
-// expiry, so they are compared in constant time, never accepted as a query
+// Keys are bearer credentials. They grant whatever their scope and account allow until expiry or revocation,
+// so they are compared in constant time, never accepted as a query
 // parameter on writes (query strings are recorded in Nginx access logs), and
 // refused outright on the account-management routes listed below.
 
 const API_KEY_SESSION_ONLY = [
-  '/auth', '/keys', '/update', '/support', '/backup', '/ha/key',
+  '/account', '/users', '/inbox', '/auth', '/keys', '/update', '/support', '/backup', '/ha/key',
   // The audit log records failed-login usernames and source addresses, and the
   // notification config could be repointed at a destination of the caller's
   // choosing. Both stay behind a browser session.
   '/audit-log', '/notifications', '/registrar',
 ];
 
-const getApiKeys = () => dbGet('api_keys') || [];
-const setApiKeys = (keys) => dbSet('api_keys', keys);
+// A rollback must not turn a limited key into an unrestricted legacy key.
+const getApiKeys = () => [...(dbGet('api_keys') || []), ...(dbGet('account_api_keys') || [])];
+const setApiKeys = db.transaction(keys => {
+  const scoped = k => Boolean(k.owner || k.area || k.expiresAt);
+  dbSet('api_keys', keys.filter(k => !scoped(k)));
+  dbSet('account_api_keys', keys.filter(scoped));
+});
 
 function generateApiKey() {
   return crypto.randomBytes(24).toString('base64url'); // 192-bit, URL-safe

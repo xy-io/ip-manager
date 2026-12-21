@@ -47,7 +47,18 @@ try {
 
 const db = new Database(DB_PATH);
 
-const row = db.prepare('SELECT value FROM store WHERE key = ?').get('totp_config');
+let target = 'totp_config';
+if (process.argv.length > 2) {
+  if (process.argv.length !== 4 || process.argv[2] !== '--user') {
+    console.error('Use --user USERNAME for a named account, or omit it for the original administrator.');
+    process.exit(1);
+  }
+  const data = db.prepare('SELECT value FROM store WHERE key = ?').get('named_accounts');
+  const user = JSON.parse(data?.value || '[]').find(u => u.username.toLowerCase() === process.argv[3].toLowerCase());
+  if (!user) { console.error('Named account not found. Nothing changed.'); process.exit(1); }
+  target += ':' + user.id;
+}
+const row = db.prepare('SELECT value FROM store WHERE key = ?').get(target);
 if (!row) {
   console.log('\nTwo-factor authentication is not configured. Nothing to do.\n');
   process.exit(0);
@@ -76,7 +87,7 @@ const cleared = {
   lastCounter: null,
 };
 db.prepare('INSERT OR REPLACE INTO store (key, value) VALUES (?, ?)')
-  .run('totp_config', JSON.stringify(cleared));
+  .run(target, JSON.stringify(cleared));
 
 // Record it in the activity log, so this never happens invisibly.
 try {

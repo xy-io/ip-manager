@@ -59,7 +59,8 @@ for (const name of Object.keys(PROPS)) {
     const html = renderToString(React.createElement(Comp, PROPS[name]));
     if (name === 'SettingsPages') {
       const ids = module.settingsSections.map(section => section.id);
-      assert.equal(ids.length, 15);
+      assert.equal(ids.length, 19);
+      for (const id of ['inbox', 'preferences', 'users', 'roles']) assert.ok(ids.includes(id), id);
       assert.equal(new Set(ids).size, ids.length);
       assert.match(html, /DHCP reservations/);
       assert.match(html, /<b>170<\/b>/);

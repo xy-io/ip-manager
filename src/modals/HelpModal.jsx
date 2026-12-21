@@ -28,6 +28,7 @@ function HelpModal({ onClose }) {
     { id: 'backup',     label: 'Backup & Restore' },
     { id: 'importexp',  label: 'Import & Export' },
     { id: 'dns',        label: 'DNS Lookup' },
+    { id: 'accounts', label: 'Accounts & inbox' },
     { id: 'updates',    label: 'Updates' },
     { id: 'shortcuts',  label: 'Keyboard Shortcuts' },
   ];
@@ -632,6 +633,12 @@ function HelpModal({ onClose }) {
       </div>
     ),
 
+    accounts: (<>
+        <H3>Accounts and notifications</H3>
+        <P>Use the bell to open your <strong>Notification Centre</strong>. Acknowledging or snoozing an item only affects your inbox. Shared alerts use <strong>Settings → Notifications</strong>.</P>
+        <P>Administrators can add named accounts under <strong>Settings → Users</strong>. Open <strong>Security</strong> to register a passkey over HTTPS, manage two-factor authentication or sign out another browser.</P>
+        <P>Save API keys when you create them. For a lost key, use Rotate and replace the value in the client.</P>
+      </>),
     updates: (
       <div>
         <H2>Updates</H2>

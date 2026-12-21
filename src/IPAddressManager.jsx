@@ -1,3 +1,4 @@
+import {Inbox,PasskeyLogin,Preferences,Admin} from './Accounts';
 import {useWorkspaceRoute,rememberSection,canLeave} from './shared/navigation';
 import Workspace, { BrandIcon, confirmLeave, useDraftWarning } from './Workspace';
 import { settingsSections, NetworkSettings } from './SettingsPages';
@@ -1430,7 +1431,7 @@ function NetworkWatchView({ backLabel,onClose, onAdd, dark, toggle, openSettings
   );
 }
 
-function SecurityTab() {
+function SecurityTab({me}) {
   const [status, setStatus] = useState(null);
   const [setup, setSetup] = useState(null);        // { secret, uri } during enrolment
   const [qrSrc, setQrSrc] = useState('');
@@ -1655,89 +1656,17 @@ function SecurityTab() {
 
       <div className="text-xs text-slate-400 leading-relaxed border-t border-slate-100 pt-4">
         <strong className="text-slate-500">Locked out?</strong> Use a recovery code at the sign-in screen.
-        If you have lost those too, run <code className="font-mono bg-slate-100 px-1 rounded">sudo node /opt/ip-manager/scripts/disable-totp.cjs</code> on
+        If you have lost those too, run <code className="font-mono bg-slate-100 px-1 rounded">sudo node /opt/ip-manager/scripts/disable-totp.cjs{me?.id&&me.id!=='owner'?' --user '+me.username:''}</code> on
         the server and restart the service. Your data and password are untouched.
       </div>
     </div>
   );
 }
 
-function ApiKeysTab() {
-  const [keys, setKeys] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [label, setLabel] = useState('');
-  const [scope, setScope] = useState('read');
-  const [creating, setCreating] = useState(false);
-  const [copiedId, setCopiedId] = useState(null);
-  const [revealed, setRevealed] = useState({});
-  const [error, setError] = useState(null);
-
-  const load = () => {
-    fetch('/api/keys')
-      .then(r => r.json())
-      .then(d => { setKeys(d.keys || []); setLoading(false); })
-      .catch(() => { setError('Could not load API keys'); setLoading(false); });
-  };
-
-  useEffect(load, []);
-
-  const create = async () => {
-    if (!label.trim()) { setError('Give the key a label so you can tell your clients apart'); return; }
-    setCreating(true);
-    setError(null);
-    try {
-      const r = await fetch('/api/keys', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ label: label.trim(), scope }),
-      });
-      const d = await r.json();
-      if (!r.ok) { setError(d.error || 'Could not create key'); return; }
-      setLabel('');
-      setScope('read');
-      setRevealed(prev => ({ ...prev, [d.id]: true }));
-      load();
-    } finally {
-      setCreating(false);
-    }
-  };
-
-  const regenerate = async (entry) => {
-    if (!confirm(`Regenerate the key for "${entry.label}"?\n\nThe old key stops working immediately and any client using it must be updated.`)) return;
-    await fetch(`/api/keys/${entry.id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ regenerate: true }),
-    });
-    setRevealed(prev => ({ ...prev, [entry.id]: true }));
-    load();
-  };
-
-  const revoke = async (entry) => {
-    if (!confirm(`Revoke "${entry.label}"?\n\nAnything using this key loses access immediately. Other keys are unaffected.`)) return;
-    await fetch(`/api/keys/${entry.id}`, { method: 'DELETE' });
-    load();
-  };
-
-  const copy = (text, id) => {
-    navigator.clipboard.writeText(text);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2000);
-  };
-
-  const relative = (iso) => {
-    if (!iso) return 'never';
-    const diff = Date.now() - new Date(iso).getTime();
-    const mins = Math.floor(diff / 60000);
-    if (mins < 1) return 'just now';
-    if (mins < 60) return `${mins}m ago`;
-    const hrs = Math.floor(mins / 60);
-    if (hrs < 24) return `${hrs}h ago`;
-    return `${Math.floor(hrs / 24)}d ago`;
-  };
-
+function KeyHelp() {
+ const haKey={key:'YOUR_API_KEY',label:'Home Assistant'};
   const baseUrl = window.location.origin;
-  const haKey = keys.find(k => k.label === 'Home Assistant') || keys.find(k => k.scope === 'read');
+
 
   const yamlExample = haKey ? `# Add to configuration.yaml or a sensor package file
 rest:
@@ -1777,102 +1706,7 @@ rest:
     setTimeout(() => setCopiedYaml(false), 2000);
   };
 
-  if (loading) return <div className="text-sm text-slate-400">Loading API keys…</div>;
-
-  return (
-    <div className="space-y-6">
-      <div>
-        <p className="text-xs text-slate-500 leading-relaxed">
-          Give each client its own key — Home Assistant, a phone, a script. Revoking one leaves the others working.
-          Pass the key as an <code className="font-mono bg-slate-100 px-1 rounded">X-API-Key</code> header.
-        </p>
-      </div>
-
-      {error && (
-        <div className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</div>
-      )}
-
-      {/* Create */}
-      <div className="border border-slate-200 rounded-xl p-4 bg-slate-50/60">
-        <label className="block text-xs font-medium text-slate-600 mb-2">Create a new key</label>
-        <div className="flex flex-wrap gap-2">
-          <input
-            type="text"
-            value={label}
-            onChange={e => setLabel(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && create()}
-            placeholder="e.g. iPhone, Home Assistant"
-            className="flex-1 min-w-[180px] px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none"
-          />
-          <select
-            value={scope}
-            onChange={e => setScope(e.target.value)}
-            className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-emerald-500"
-          >
-            <option value="read">Read only</option>
-            <option value="write">Read &amp; write</option>
-          </select>
-          <button
-            onClick={create}
-            disabled={creating}
-            className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-medium hover:bg-emerald-700 disabled:opacity-50 transition-colors"
-          >
-            {creating ? 'Creating…' : 'Create key'}
-          </button>
-        </div>
-        <p className="text-xs text-slate-400 mt-2">
-          Home Assistant only needs <strong>read only</strong>. Choose read &amp; write for a client that edits entries.
-        </p>
-      </div>
-
-      {/* List */}
-      {keys.length === 0 ? (
-        <p className="text-sm text-slate-400 italic">No API keys yet. Create one above to connect an external client.</p>
-      ) : (
-        <div className="space-y-2">
-          {keys.map(entry => (
-            <div key={entry.id} className="border border-slate-200 rounded-xl p-3 bg-white">
-              <div className="flex items-center gap-2 flex-wrap mb-2">
-                <span className="text-sm font-medium text-slate-700">{entry.label}</span>
-                <span className={`px-1.5 py-0.5 text-xs font-medium rounded border ${
-                  entry.scope === 'write'
-                    ? 'bg-amber-50 text-amber-700 border-amber-200'
-                    : 'bg-slate-100 text-slate-500 border-slate-200'
-                }`}>
-                  {entry.scope === 'write' ? 'read & write' : 'read only'}
-                </span>
-                <span className="text-xs text-slate-400 ml-auto">last used {relative(entry.lastUsedAt)}</span>
-              </div>
-              <div className="flex gap-2 items-center">
-                <code className="flex-1 font-mono text-xs bg-slate-900 text-emerald-300 rounded-lg px-3 py-2 overflow-x-auto whitespace-nowrap">
-                  {revealed[entry.id] ? entry.key : '•'.repeat(32)}
-                </code>
-                <button
-                  onClick={() => setRevealed(p => ({ ...p, [entry.id]: !p[entry.id] }))}
-                  className="px-2.5 py-2 bg-slate-100 border border-slate-200 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-200 transition-colors"
-                >
-                  {revealed[entry.id] ? 'Hide' : 'Show'}
-                </button>
-                <button
-                  onClick={() => copy(entry.key, entry.id)}
-                  className="px-2.5 py-2 bg-slate-100 border border-slate-200 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-200 transition-colors whitespace-nowrap"
-                >
-                  {copiedId === entry.id ? '✓ Copied' : 'Copy'}
-                </button>
-              </div>
-              <div className="flex gap-2 mt-2">
-                <button onClick={() => regenerate(entry)} className="px-2.5 py-1 bg-amber-50 border border-amber-200 text-amber-700 rounded-lg text-xs font-medium hover:bg-amber-100 transition-colors">
-                  Regenerate
-                </button>
-                <button onClick={() => revoke(entry)} className="px-2.5 py-1 bg-red-50 border border-red-200 text-red-600 rounded-lg text-xs font-medium hover:bg-red-100 transition-colors">
-                  Revoke
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
+  return (<div className="space-y-6 mt-6">
       {/* Endpoints */}
       <div>
         <h4 className="text-sm font-semibold text-slate-700 mb-2">Endpoints</h4>
@@ -1910,9 +1744,9 @@ rest:
             {yamlExample}
           </pre>
           <p className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mt-2 flex items-center gap-1.5">
-            <span>⚠</span> This YAML contains a live API key — treat it like a password and do not share it publicly.
+            <span>⚠</span> Replace YOUR_API_KEY with a read key that has access to All.
           </p>
-          <p className="text-xs text-slate-400 mt-2">Uses the <strong>{haKey.label}</strong> key. Restart Home Assistant after adding it.</p>
+          <p className="text-xs text-slate-400 mt-2">Restart Home Assistant after adding it.</p>
         </div>
       )}
     </div>
@@ -2307,7 +2141,7 @@ function DnsTab({ mark, networks, dnsConfig, dnsStatus, dnsLoading, onSave, onRu
   );
 }
 
-function SettingsModal({ backLabel,open,config, onSave, onClose, onClear, locations, onRenameLocation, onDeleteLocation, tags, onRenameTag, onDeleteTag, canDeleteNetwork, onDeleteNetwork, showFreeInList, onToggleShowFreeInList, ipData, networks, onRestore, dnsConfig, dnsStatus, dnsLoading, onSaveDnsConfig, onRunDns, proxmoxSyncConfig, proxmoxSyncStatus, proxmoxSyncLoading, onSaveProxmoxSyncConfig, onRunProxmoxSync, updateAvailable, initialTab, onOpenWatch, dark, toggle }) {
+function SettingsModal({ me, backLabel,open,config, onSave, onClose, onClear, locations, onRenameLocation, onDeleteLocation, tags, onRenameTag, onDeleteTag, canDeleteNetwork, onDeleteNetwork, showFreeInList, onToggleShowFreeInList, ipData, networks, onRestore, dnsConfig, dnsStatus, dnsLoading, onSaveDnsConfig, onRunDns, proxmoxSyncConfig, proxmoxSyncStatus, proxmoxSyncLoading, onSaveProxmoxSyncConfig, onRunProxmoxSync, updateAvailable, initialTab, onOpenWatch, dark, toggle }) {
   const [form, setForm] = useState({
     networkName: config.networkName,
     subnet: config.subnet,
@@ -2341,7 +2175,9 @@ function SettingsModal({ backLabel,open,config, onSave, onClose, onClear, locati
   });
   const [showSyncToken, setShowSyncToken] = useState(false);
   const [proxSyncSaved, setProxSyncSaved] = useState(false);
-  const [activeTab, setActiveTab] = useState(initialTab || 'network');
+  const personal=['security','account','preferences','inbox'];
+  const visible=id=>me?me.role==='Administrator'||personal.includes(id):!['preferences','users','roles','inbox'].includes(id);
+  const [activeTab, setActiveTab] = useState(visible(initialTab)?initialTab||'network':'security');
   // Account / change-password state
   const [pwForm, setPwForm] = useState({ currentPassword: '', newUsername: '', newPassword: '', confirmPassword: '' });
   const [pwError, setPwError] = useState('');
@@ -2377,8 +2213,8 @@ function SettingsModal({ backLabel,open,config, onSave, onClose, onClear, locati
     if (pwForm.newPassword !== pwForm.confirmPassword) {
       return setPwError('New passwords do not match');
     }
-    if (pwForm.newPassword.length < 8) {
-      return setPwError('New password must be at least 8 characters');
+    if (pwForm.newPassword.length < (me?.id && me.id!=='owner'?12:8)) {
+      return setPwError('New password must be at least '+(me?.id && me.id!=='owner'?12:8)+' characters');
     }
     if (!pwForm.newUsername.trim()) {
       return setPwError('Username cannot be blank');
@@ -2505,7 +2341,7 @@ function SettingsModal({ backLabel,open,config, onSave, onClose, onClear, locati
   const inputCls = "w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent text-sm";
   const labelCls = "block text-sm font-medium text-slate-700 mb-1";
 
-  const sections = settingsSections.map(x=>({...x,badge:x.id==='updates' && updateAvailable}));
+  const sections = settingsSections.filter(x=>visible(x.id)).map(x=>({...x,badge:x.id==='updates' && updateAvailable}));
   const section = sections.find(x=>x.id===activeTab);
   const subnet = normaliseSubnet(form.subnet);
   return (
@@ -2517,7 +2353,10 @@ function SettingsModal({ backLabel,open,config, onSave, onClose, onClear, locati
         </div>}
         {error && <div role="alert" className="notice bad mb-4">{error}</div>}
         {proxError && <div role="alert" className="notice bad mb-4">{proxError}</div>}
-        <div key={activeTab} className={['network','notifications','updates','registrar'].includes(activeTab)?'':'settings-body panel'}>
+        <div key={activeTab} className={['network','notifications','updates','registrar','api','security','inbox','preferences','users','roles'].includes(activeTab)?'':'settings-body panel'}>
+          {activeTab==='inbox'&&<Inbox navigate={navigate}/>}
+          {activeTab==='preferences'&&<Preferences mark={mark}/>}
+          {['users','roles'].includes(activeTab)&&<Admin tab={activeTab} me={me} mark={mark}/>}
           {activeTab==='network' && <NetworkSettings form={form} setForm={setForm} save={handleSave} subnet={subnet} cidr={subnetCIDR(subnet)} showFree={showFreeInList} onFree={onToggleShowFreeInList} open={navigate}/>}
 
             {/* ── DNS TAB ── */}
@@ -2947,7 +2786,7 @@ function SettingsModal({ backLabel,open,config, onSave, onClose, onClear, locati
                 </button>
 
                 {/* Danger Zone */}
-                <div className="pt-4 border-t border-slate-200">
+                {(!me || me.role==='Administrator') && <div className="pt-4 border-t border-slate-200">
                   <p className="text-xs font-semibold text-red-400 uppercase tracking-wider mb-3">Danger Zone</p>
                   <div className="space-y-3">
                     {canDeleteNetwork && (
@@ -3000,7 +2839,7 @@ function SettingsModal({ backLabel,open,config, onSave, onClose, onClear, locati
                       </div>
                     )}
                   </div>
-                </div>
+                </div>}
               </div>
             )}
 
@@ -3012,12 +2851,12 @@ function SettingsModal({ backLabel,open,config, onSave, onClose, onClear, locati
 
             {/* ── API KEYS TAB ── */}
             {activeTab === 'api' && (
-              <ApiKeysTab />
+              <><Admin tab="api" me={me} mark={mark}/><KeyHelp/></>
             )}
 
             {/* ── SECURITY TAB ── */}
             {activeTab === 'security' && (
-              <SecurityTab />
+              <><Admin tab="security" me={me} mark={mark}/><div className="panel mt-4"><SecurityTab me={me}/></div></>
             )}
 
             {/* ── NOTIFICATIONS TAB ── */}
@@ -3279,16 +3118,17 @@ function LoginScreen({ onLogin }) {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+    <div className="monRoot min-h-screen flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-8">
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-14 h-14 bg-emerald-100 rounded-2xl mb-4">
-            <Shield className="w-7 h-7 text-emerald-600" />
+          <div className="inline-flex mb-4">
+            <BrandIcon size={46}/>
           </div>
           <h1 className="text-2xl font-bold text-slate-800">IP Address Manager</h1>
           <p className="text-slate-500 text-sm mt-1">Sign in to continue</p>
         </div>
 
+        <PasskeyLogin onLogin={onLogin}/>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">Username</label>
@@ -4769,6 +4609,8 @@ function EditModal({ item, onSave, onClose, onMarkFree, locations, types, onAddL
 // ── Domains View Component ────────────────────────────────────────────────────
 export default function IPAddressManager() {
   // Auth state: 'checking' while we verify the session, 'ok' when logged in, 'none' when not.
+  const [me,setMe]=useState(null);
+  const viewer=me?.role==='Read-only', restricted=me&&me.role!=='Administrator';
   const [auth, setAuth] = useState('checking');
   // True when the server reports credentials are still the default admin/admin.
   const [mustChangePassword, setMustChangePassword] = useState(false);
@@ -4948,7 +4790,8 @@ export default function IPAddressManager() {
   }, [viewMode, selectedType, selectedTag, selectedLocation, selectedStatus, showReserved]);
   const [showFreeIPs, setShowFreeIPs] = useState(false);
   const [copiedIP, setCopiedIP] = useState(null);
-  const [editingItem, setEditingItem] = useState(null);
+  const [editingItem, editItem] = useState(null);
+  const setEditingItem=item=>viewer&&item?window.alert('Your account has read-only access.'):editItem(item);
   const [sortField, setSortField] = useState('ip');
   const [sortDir, setSortDir] = useState('asc');
   const [showMobileTools, setShowMobileTools] = useState(false);
@@ -5005,6 +4848,7 @@ export default function IPAddressManager() {
       if (!response.ok) throw new Error('Cannot check login');
       const session = await response.json();
       if (!session.authenticated) return setAuth('none');
+      setMe(session.user||null);
       if (session.mustChangePassword) {
         setMustChangePassword(true);
         setAuth('ok');
@@ -5614,7 +5458,8 @@ export default function IPAddressManager() {
   };
 
   // ── Bulk selection ──────────────────────────────────────────────────────────
-  const [selectedIPs, setSelectedIPs] = useState(new Set());
+  const [selectedIPs, selectIPs] = useState(new Set());
+  const setSelectedIPs=viewer?()=>{}:selectIPs;
   const [showBulkEdit, setShowBulkEdit] = useState(false);
 
   useEffect(() => { setSelectedIPs(new Set()); setShowBulkEdit(false); }, [activeNetworkId]);
@@ -5822,7 +5667,7 @@ export default function IPAddressManager() {
   };
 
   // ── Multi-network management ────────────────────────────────────────────────
-  const handleAddNetwork = () => {
+  const handleAddNetwork = () => { if(restricted)return;
     const newId = `net-${Date.now()}`;
     const newNet = {
       ...DEFAULT_NETWORK_CONFIG,
@@ -5891,6 +5736,7 @@ export default function IPAddressManager() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100">
+      {restricted&&<div className="text-center text-xs p-1 bg-slate-100 text-slate-600">{me.name} · {me.role}</div>}
       {saveError && <div role="alert" className="sticky top-0 z-50 p-3 bg-amber-100 text-center text-amber-950">
         {saveError} <button className="underline font-semibold" onClick={loadData}>Retry</button>
       </div>}
@@ -5907,7 +5753,7 @@ export default function IPAddressManager() {
       )}
 
       {showSettings && (
-        <SettingsModal key={serial} backLabel={backLabel} open={open}
+        <SettingsModal me={me} key={serial} backLabel={backLabel} open={open}
           config={networkConfig}
           onSave={(cfg) => {
             setNetworks(prev => prev.map(n =>
@@ -6050,7 +5896,7 @@ export default function IPAddressManager() {
       {/* Domains View */}
        {route.screen==='discovery' && <ModalSuspense><Discovery key={serial} initial={route.section} open={open} backLabel={backLabel} onClose={back} dark={darkMode} toggle={()=>setTheme(darkMode?'light':'dark')}/></ModalSuspense>}
       {showMonitoring && <ModalSuspense><Monitoring key={serial} backLabel={backLabel} open={open} initialPage={/^[0-8]$/.test(route.section)?Number(route.section):0} onClose={()=>setShowMonitoring(false)} dark={darkMode} toggle={()=>setTheme(darkMode?'light':'dark')}/></ModalSuspense>}
-      {showDomains && <ModalSuspense><DomainsView key={serial} backLabel={backLabel} dark={darkMode} toggle={()=>setTheme(darkMode?'light':'dark')} initialSettings={route.section === 'registrars'} onClose={() => { setShowDomains(false); fetchDomains(); }} /></ModalSuspense>}
+      {showDomains && <ModalSuspense><DomainsView readOnly={!!restricted} key={serial} backLabel={backLabel} dark={darkMode} toggle={()=>setTheme(darkMode?'light':'dark')} initialSettings={!restricted&&route.section === 'registrars'} onClose={() => { setShowDomains(false); fetchDomains(); }} /></ModalSuspense>}
 
       {/* QR Code Modal */}
       {qrItem && <QRModal item={qrItem} onClose={() => setQrItem(null)} />}
@@ -6132,9 +5978,9 @@ export default function IPAddressManager() {
               )}
 
               {/* Add network — shown only in single-network mode, ghosted */}
-              {networks.length === 1 && (
+              {!restricted && networks.length === 1 && (
                 <button
-                  onClick={handleAddNetwork}
+                  hidden={!!restricted} onClick={handleAddNetwork}
                   title="Add another network (e.g. a VLAN or IoT segment)"
                   className="hidden sm:flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 border border-dashed border-slate-200 hover:border-slate-300 transition-colors" aria-label="Add another network (e.g. a VLAN or IoT segment)">
                   <Plus className="w-3.5 h-3.5 flex-shrink-0" />
@@ -6143,13 +5989,14 @@ export default function IPAddressManager() {
               )}
 
               <div className="flex-1" />
+              {me&&<div className="monRoot account-bell"><Inbox mini navigate={setShowSettings}/></div>}
 
               {/* RIGHT ZONE — Desktop */}
               <div className="hidden md:flex items-center gap-1.5">
 
                 {/* Import / Export */}
                 <button
-                  onClick={() => setShowImport(true)}
+                  onClick={() => (!restricted?setShowImport(true):alert('Administrator access required.'))}
                   className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-700 hover:bg-slate-800 text-white text-sm font-medium rounded-lg transition-colors"
                 >
                   <Upload className="w-3.5 h-3.5 flex-shrink-0" />
@@ -6194,13 +6041,13 @@ export default function IPAddressManager() {
                           <div className="px-3 pt-3 pb-1">
                             <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Network</p>
                           </div>
-                          <button onClick={() => { setShowProxmoxImport(true); setShowToolsMenu(false); }} className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-slate-50 transition-colors text-left">
+                          <button onClick={() => { (!restricted?setShowProxmoxImport(true):alert('Administrator access required.')); setShowToolsMenu(false); }} className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-slate-50 transition-colors text-left">
                             <div className="w-8 h-8 rounded-lg bg-purple-100 flex items-center justify-center flex-shrink-0">
                               <svg className="w-4 h-4 text-purple-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/><path d="M7 8h.01M12 8h.01M17 8h.01"/></svg>
                             </div>
                             <div><p className="text-sm font-medium text-slate-700">Proxmox</p><p className="text-xs text-slate-400">Import &amp; sync VMs / LXCs</p></div>
                           </button>
-                          <button onClick={() => { setShowARPScan(true); setShowToolsMenu(false); }} className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-slate-50 transition-colors text-left">
+                          <button onClick={() => { (!restricted?setShowARPScan(true):alert('Administrator access required.')); setShowToolsMenu(false); }} className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-slate-50 transition-colors text-left">
                             <div className="w-8 h-8 rounded-lg bg-teal-100 flex items-center justify-center flex-shrink-0">
                               <Wifi className="w-4 h-4 text-teal-600" />
                             </div>
@@ -6376,7 +6223,7 @@ export default function IPAddressManager() {
               {/* Import / Export row */}
               <div className="px-3 pt-3 pb-2.5 border-b border-slate-100 flex gap-2">
                 <button
-                  onClick={() => { setShowImport(true); setShowMobileTools(false); }}
+                  onClick={() => { (!restricted?setShowImport(true):alert('Administrator access required.')); setShowMobileTools(false); }}
                   className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-slate-700 hover:bg-slate-800 text-white text-sm font-medium rounded-lg transition-colors"
                 >
                   <Upload className="w-4 h-4 flex-shrink-0" />
@@ -6397,13 +6244,13 @@ export default function IPAddressManager() {
                   <div className="px-3 pt-3 pb-1">
                     <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Network</p>
                   </div>
-                  <button onClick={() => { setShowProxmoxImport(true); setShowMobileTools(false); }} className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-slate-50 transition-colors text-left">
+                  <button onClick={() => { (!restricted?setShowProxmoxImport(true):alert('Administrator access required.')); setShowMobileTools(false); }} className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-slate-50 transition-colors text-left">
                     <div className="w-8 h-8 rounded-lg bg-purple-100 flex items-center justify-center flex-shrink-0">
                       <svg className="w-4 h-4 text-purple-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/><path d="M7 8h.01M12 8h.01M17 8h.01"/></svg>
                     </div>
                     <div><p className="text-sm font-medium text-slate-700">Proxmox</p><p className="text-xs text-slate-400">Import &amp; sync VMs / LXCs</p></div>
                   </button>
-                  <button onClick={() => { setShowARPScan(true); setShowMobileTools(false); }} className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-slate-50 transition-colors text-left">
+                  <button onClick={() => { (!restricted?setShowARPScan(true):alert('Administrator access required.')); setShowMobileTools(false); }} className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-slate-50 transition-colors text-left">
                     <div className="w-8 h-8 rounded-lg bg-teal-100 flex items-center justify-center flex-shrink-0">
                       <Wifi className="w-4 h-4 text-teal-600" />
                     </div>

@@ -116,7 +116,7 @@ const groups = [
 ];
 
 const Inline = ({ children }) => children;
-export default function DomainsView({
+export default function DomainsView({ readOnly=false,
   embedded = false,
   mark,
   backLabel,
@@ -162,7 +162,7 @@ export default function DomainsView({
     const current = ++generation.current;
     const [a, ...states] = await Promise.allSettled([
       request('/api/domains'),
-      ...keys.map((k) => request(endpoint(k))),
+      ...keys.map((k) => readOnly?Promise.resolve({}):request(endpoint(k))),
     ]);
     if (current !== generation.current) return;
     if (a.status === 'fulfilled') update(a.value.data);
@@ -263,7 +263,7 @@ export default function DomainsView({
           toggle={toggle}
           sections={[
             { id: 'tracker', label: 'Domain Tracker', group: 'Domains', icon: Globe },
-            { id: 'registrars', label: 'Registrar settings', group: 'Domains', icon: Settings2 },
+            ...(readOnly?[]:[{ id: 'registrars', label: 'Registrar settings', group: 'Domains', icon: Settings2 }]),
           ]}
         >
           <div className="domain-app">
@@ -277,7 +277,7 @@ export default function DomainsView({
                 </p>
               </div>
               <div className="actions">
-                {!settings && (
+                {!readOnly && !settings && (
                   <button className="primary" onClick={() => show('add')}>
                     <Plus />
                     Add domain
@@ -416,7 +416,7 @@ export default function DomainsView({
                           {Array.isArray(r.status) && r.status.length > 0 && (
                             <div>Status · {r.status.join(', ')}</div>
                           )}
-                          {connectedSource && (
+                          {!readOnly && connectedSource && (
                             <button disabled={busy} onClick={() => show({ unlink: r })}>
                               Unlink from {connectedSource}
                             </button>
@@ -425,7 +425,7 @@ export default function DomainsView({
                         {r.error && (
                           <p className="notice">{r.error.replace(/RDAP/g, 'public registry lookup')}</p>
                         )}
-                        <footer>
+                        <footer hidden={readOnly} style={readOnly?{display:"none"}:{}}>
                           <span>Checked {when(r.lastChecked)}</span>
                           <button
                             title={

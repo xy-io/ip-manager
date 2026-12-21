@@ -48,6 +48,18 @@ You can paste your full network address (e.g. `192.168.0.0` or `172.16.0.0`) and
 
 ## Latest releases
 
+### v2.26.0 — Accounts and Notification Centre
+
+Your existing login remains the administrator. Use **Settings → Users** to add an editor or give someone read-only access. Open **Security** to register a passkey over HTTPS or sign out another browser.
+
+Use the bell to review recent events. Open **Notification Centre** to search, acknowledge or snooze them. **My notifications** changes your own inbox and badge. Shared ntfy rules stay as they were.
+
+**API Keys** now lets you choose an account, access area and expiry. Existing keys keep their permissions. Save new keys when they appear.
+
+[Accounts and permissions](https://github.com/xy-io/ip-manager/wiki/Accounts)
+
+---
+
 ### v2.25.0 — Alert delays and scheduled maintenance
 
 If a camera often drops out for a minute, open **Notifications** and set **Alert delay** to two minutes. Short outages stay in incident history. Existing destinations keep immediate alerts until you change the delay.
@@ -71,14 +83,6 @@ Open **Domain Registrars** in Settings or manage accounts from Domain Tracker.
 [Discovery guide](https://github.com/xy-io/ip-manager/wiki/Discovery)
 
 ---
-
-### v2.23.0 — A shared layout for settings and tools
-
-Open **Settings** to search all 15 sections. Review DHCP and static ranges together, then use **Save changes**. On a phone, use the section menu at the top. **Dashboard** returns to the IP cards, which keep their existing layout and details.
-
-Monitoring, Network Watch and Domain Tracker now use the same navigation and theme controls. Open Notifications from Settings or Monitoring to manage the same destinations and application events. On iPhone, ntfy uses one login per server across all topics.
-
-[Settings guide](https://github.com/xy-io/ip-manager/wiki/Settings)
 
 For v2.21.5 or later, use Settings → Updates or the terminal. On v2.21.4 and earlier, use the terminal with a current backup. After the first upgrade completes, run `bash /opt/ip-manager/scripts/update.sh --check`. If the runtime, checkout or shortcut is incomplete, run `bash /opt/ip-manager/scripts/update.sh` once using the new script, then repeat the check. Wait for any existing update to finish first.
 
@@ -303,7 +307,7 @@ From a developer checkout with dependencies installed, `npm test` runs the unit 
 
 Planned work and ideas under consideration live in **[ROADMAP.md](./ROADMAP.md)**. The full history of what has shipped is in **[CHANGELOG.md](./CHANGELOG.md)**.
 
-Next on the roadmap are optional per-device Network Watch alerts, followed by grouping related outages. The native iOS client has a separate [compatibility guide](https://github.com/xy-io/ip-manager/wiki/iOS-Client-Handover).
+The next planned releases are read-only MCP access in v2.27.0 and optional management actions in v2.28.0.
 
 ---
 

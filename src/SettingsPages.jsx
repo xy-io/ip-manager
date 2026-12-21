@@ -88,6 +88,10 @@ export const settingsSections = [
   [
     'System',
     [
+      ['inbox','Notification Centre',Bell,'Review events and reminders for your account.','alerts inbox unread snooze'],
+      ['preferences','My notifications',SlidersHorizontal,'Choose which events appear in your inbox.','quiet hours preferences'],
+      ['users','Users',User,'Manage access to this installation.','accounts'],
+      ['roles','Roles and permissions',Shield,'Compare access and review assigned users.','permissions'],
       ['account', 'Account', User, 'Manage sign-in details for this installation.', 'password username'],
       ['security', 'Security', Shield, 'Review authentication and access controls.', 'login'],
       [

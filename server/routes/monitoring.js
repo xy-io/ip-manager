@@ -112,7 +112,16 @@ function mount(app) {
   app.put('/api/discovery/rules', route((req,s,b) => reviewQueue.rules(b),true));
   app.get(
     '/api/monitoring/snapshot',
-    route((req, s) => M.snapshot(s, !req.apiKey)),
+    route((req,s)=>{
+      const result=M.snapshot(s,!req.apiKey&&req.user?.role!=='Read-only')
+      if(!req.apiKey&&req.user?.role!=='Administrator'){
+        result.admin=false
+        result.providers=[]
+        delete result.page
+        result.editor=req.user?.role==='Editor'
+      }
+      return result
+    }),
   );
   app.patch(
     '/api/monitoring/devices/:id/policy',

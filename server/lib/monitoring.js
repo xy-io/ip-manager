@@ -309,7 +309,8 @@ function record(s, m, d, result) {
   if (m.state === 'up' && !slow) {
     const i = close(s, m, 'Recovered');
     if (i && !paused && !i.suppressed && !(Date.parse(i.silencedUntil) > Date.now()))
-      return { i, type: 'recovery' };
+      {require('./inbox').push('Recoveries',m.name+' recovered','Back online after '+Math.max(1,Math.round((Date.now()-Date.parse(i.openedAt))/60000))+' min.')
+      return { i, type: 'recovery' };}
     return;
   }
   if (m.misses < m.failures || paused || (m.automatic && d.policy.profile !== 'always')) return;
@@ -330,6 +331,7 @@ function record(s, m, d, result) {
     };
     event(i, slow ? 'Slow response · ' + m.responseMs + ' ms' : 'Opened · ' + m.detail);
     s.incidents.unshift(i);
+    if(!suppressed(s,m))require('./inbox').push('Monitoring',m.name+(slow?' is responding slowly':' is offline'),m.detail);
     let resolved = 0;
     s.incidents = s.incidents.filter((x) => x.state === 'open' || ++resolved <= 200);
   }
@@ -487,6 +489,10 @@ async function tick(check = probe) {
     if (+now - pruned > 3600000) {
       compact(+now);
       pruned = +now;
+    }
+    if(now.getHours()===8 && dbGet('inbox_digest')!==now.toDateString()){
+      dbSet('inbox_digest',now.toDateString())
+      require('./inbox').push('Reports','Daily summary',s.services.filter(m=>m.enabled&&m.state==='up').length+' services up · '+s.incidents.filter(i=>i.state==='open').length+' open incidents')
     }
     for (const p of s.providers)
       if (

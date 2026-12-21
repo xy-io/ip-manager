@@ -1,14 +1,13 @@
 # IP Address Manager roadmap
 
-**Current release [v2.25.0](https://github.com/xy-io/ip-manager/releases/tag/v2.25.0)** · Updated 20 December 2026
+**Current release [v2.26.0](https://github.com/xy-io/ip-manager/releases/tag/v2.26.0)** · Updated 21 December 2026
 
-Set a delay for [service alerts](https://github.com/xy-io/ip-manager/wiki/Notifications), review slow responses and schedule [maintenance](https://github.com/xy-io/ip-manager/wiki/Monitoring). Use the [discovery guide](https://github.com/xy-io/ip-manager/wiki/Discovery) for your first scan. The dashboard cards keep their existing layout.
+[Manage accounts](https://github.com/xy-io/ip-manager/wiki/Accounts), register a passkey or review events in the [Notification Centre](https://github.com/xy-io/ip-manager/wiki/Notifications). Existing credentials, IP cards and shared alert settings stay in place.
 
 See the [upgrade and recovery instructions](https://github.com/xy-io/ip-manager/wiki/Updating) and [Word roadmap](https://ip-manager.app/IP_Manager_Roadmap.docx).
 
 ## Proposed releases
 
-- **v2.26.0** · Named accounts, administrator, editor and read-only roles, passkeys with password fallback, session management and individual API permissions. Add a Notification Centre with a bell, per-user unread counts, searchable history, acknowledgement and snooze controls.
 - **v2.27.0** · Add an optional, read-only Model Context Protocol (MCP) server. Authorised assistants can check inventory, monitor status, incidents, domain renewals, notification delivery and scan results. Keep MCP off by default. Give each connection separate permissions, an activity log and a way to revoke access. Keep credentials private.
 - **v2.28.0** · Let administrators enable specific MCP actions, such as reserving an IP address, adding a monitor, scheduling maintenance or acknowledging an incident. Check the user’s permissions, require confirmation for sensitive changes and record each action and its outcome.
 - **Later** · Review additional monitor import formats, multiple registrar accounts, long-term storage and external probes. Measure server load before adding integrations.
@@ -25,8 +24,6 @@ Release dates remain open.
 
 | Priority | Work | Scope |
 | --- | --- | --- |
-| High | Passkeys | WebAuthn sign-in with a password fallback |
-| High | Multi-user access | Named administrator, editor and read-only accounts |
 | Medium | IPv6 | Manage IPv6 addresses and subnets alongside IPv4 |
 
 **Under consideration** — SNMP discovery for managed switches and routers, rogue DHCP detection, and better recognition of devices that change their MAC address.
@@ -44,6 +41,7 @@ See the [changelog](./CHANGELOG.md) for full release notes.
 
 | Version | Feature |
 |---------|---------|
+| v2.26.0 | Named accounts, roles, passkeys, session management, scoped keys and personal Notification Centre |
 | v2.25.0 | Alert delays, daily summaries, response warnings, maintenance windows, discovery guidance and registrar navigation |
 | v2.24.0 | Device review, guest expiry, discovery alerts, delivery history, dependency previews and browser navigation |
 | v2.23.0 | Full-page Settings, search, shared navigation, consistent branding, mobile section menus and draft warnings |

@@ -1,3 +1,15 @@
+## v2.26.0 — Accounts and Notification Centre
+
+Your existing login remains the administrator. Use **Settings → Users** to add an editor or give someone read-only access. Open **Security** to register a passkey over HTTPS or sign out another browser.
+
+Use the bell to review recent events. Open **Notification Centre** to search, acknowledge or snooze them. **My notifications** changes your own inbox and badge. Shared ntfy rules stay as they were.
+
+**API Keys** now lets you choose an account, access area and expiry. Existing keys keep their permissions. Save new keys when they appear.
+
+[Accounts and permissions](https://github.com/xy-io/ip-manager/wiki/Accounts)
+
+---
+
 ## v2.25.0 — Alert delays and scheduled maintenance
 
 If a camera often drops out for a minute, open **Notifications** and set **Alert delay** to two minutes. Short outages stay in incident history. Existing destinations keep immediate alerts until you change the delay.

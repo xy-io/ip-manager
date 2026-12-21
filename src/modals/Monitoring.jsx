@@ -1492,7 +1492,9 @@ function MonitoringContent({
         filter.toLowerCase() === x.policy.profile),
   );
   const p = policy || d?.policy;
+  const canPage=i=>!s||s.admin||[0,1,4,6,9].includes(i)||(s.editor&&[2,3].includes(i));
   function body() {
+    if(!canPage(page))return <div className="notice">This section needs additional permissions. <button className="tx" onClick={()=>go(0)}>Overview</button></div>
     switch (page) {
       case 0:
         return (
@@ -1530,7 +1532,7 @@ function MonitoringContent({
                 {row(Activity, 'Dependencies', 'Trace impact and preview outages', () =>
                   openWorkspace('discovery', 'dependencies', true),
                 )}
-                {row(Bell, 'Notification settings', s.providers.length + ' destinations', () => go(5))}
+                {s.admin&&row(Bell, 'Notification settings', s.providers.length + ' destinations', () => go(5))}
               </P>
             </div>
             <P
@@ -1703,7 +1705,7 @@ function MonitoringContent({
                 <div className="mt">{add}</div>
               </P>
               <P l="Alert delivery">
-                {row(Bell, 'Routing rules', s.providers.length + ' destinations', () => go(5))}
+                {s.admin&&row(Bell, 'Routing rules', s.providers.length + ' destinations', () => go(5))}
               </P>
             </div>
           </div>
@@ -1910,7 +1912,7 @@ function MonitoringContent({
                 ))}
                 {host(m.deviceID) &&
                   row(Server, host(m.deviceID).name, host(m.deviceID).ip, () => device(host(m.deviceID)))}
-                {!m.automatic && row(Settings, 'Edit monitor', kinds[m.kind], () => editor(m))}
+                {canPage(3)&&!m.automatic && row(Settings, 'Edit monitor', kinds[m.kind], () => editor(m))}
                 {incidents
                   .filter((i) => i.serviceID === m.id)
                   .slice(0, 5)
@@ -1945,12 +1947,12 @@ function MonitoringContent({
                   {elapsed((Date.parse(incident.resolvedAt) || Date.now()) - Date.parse(incident.openedAt))} ·{' '}
                   {date(incident.openedAt)}
                 </p>
-                {incident.state === 'open' && (
+                {(s.admin||s.editor)&&incident.state === 'open' && (
                   <div className="fl wrap">
                     {[
                       'acknowledge',
                       Date.parse(incident.silencedUntil) > Date.now() ? 'resume' : 'silence',
-                    ].map((action) => (
+                    ].filter(action=>s.admin||action==='acknowledge').map((action) => (
                       <B
                         key={action}
                         main={action === 'acknowledge'}
@@ -2024,7 +2026,7 @@ function MonitoringContent({
           </h1>
           <p className="hint">{page === 0 ? 'Last refreshed · ' + date(s?.observedAt) : desc[page]}</p>
         </div>
-        {[0, 1].includes(page) && add}
+        {canPage(3)&&[0, 1].includes(page) && add}
       </div>
       {beat && (
         <div className="notice warn mt" style={{ overflowWrap: 'anywhere' }}>
@@ -2070,10 +2072,10 @@ function MonitoringContent({
       title="Monitoring"
       backLabel={backLabel}
       sections={[
-        ...sections,
+        ...sections.filter(x=>canPage(x.id)),
         { id: 'review', group: 'Discovery', label: 'Device trust', icon: Shield },
         { id: 'dependencies', group: 'Discovery', label: 'Dependencies', icon: Activity },
-      ]}
+      ].filter(item=>s?.admin||typeof item.id!=='string')}
       active={page}
       select={(i) => {
         if (i !== 9 && !confirmLeave(dirty)) return false;

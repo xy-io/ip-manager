@@ -30,13 +30,14 @@ const publicationTest = publication ? test : test.skip;
 // documented as a class rather than individually, because no client can call
 // them. Kept in step with API_KEY_SESSION_ONLY in server/lib/apikeys.js.
 const SESSION_ONLY_PREFIXES = [
-  '/api/auth', '/api/keys', '/api/update', '/api/support',
+  '/api/account', '/api/users', '/api/inbox', '/api/auth', '/api/keys', '/api/update', '/api/support',
   '/api/backup', '/api/ha/key', '/api/audit-log', '/api/notifications', '/api/registrar',
 ];
 
 function allRoutes() {
   const files = [
     path.join(ROOT, 'server', 'index.js'),
+    path.join(ROOT, 'server', 'routes', 'accounts.js'),
     path.join(ROOT, 'server', 'routes', 'monitoring.js'),
     path.join(ROOT, 'server', 'routes', 'domains.js'),
     path.join(ROOT, 'server', 'routes', 'backup.js'),

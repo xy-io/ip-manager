@@ -64,7 +64,7 @@ function recordEvent({ type, message, meta = {}, req = null }) {
     type,
     message,
     meta,
-    actor: req ? (req.apiKey ? `key:${req.apiKey.label}` : 'session') : 'system',
+    actor: req ? (req.apiKey ? `key:${req.apiKey.label}` : req.user?.username || 'session') : 'system',
     source: req ? (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || null) : null,
   };
 
@@ -72,6 +72,7 @@ function recordEvent({ type, message, meta = {}, req = null }) {
     const log = getAuditLog();
     log.unshift(event);
     dbSet('audit_log', log.slice(0, AUDIT_LIMIT));
+    require('./inbox').record(event, req?.user?.id);
   } catch (e) {
     console.error(`[audit] Could not write audit entry: ${e.message}`);
   }

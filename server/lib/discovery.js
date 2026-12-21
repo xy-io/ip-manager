@@ -182,6 +182,7 @@ function rules({ revision, rules }) {
   return { revision: s.revision };
 }
 function notify(message) {
+  require('./inbox').push('Discovery',message);
   const p = M.get().providers.find((p) => p.kind === 'ntfy');
   if (p)
     void M.send(p, 'Discovery · ' + message, false, 'Discovery').catch(() =>

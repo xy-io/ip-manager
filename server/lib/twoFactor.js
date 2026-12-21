@@ -20,6 +20,8 @@ const bcrypt = require('bcryptjs');
 const { dbGet, dbSet } = require('./db');
 const totp = require('./totp');
 
+const scope=new (require('node:async_hooks').AsyncLocalStorage)()
+const store=()=>scope.getStore()&&scope.getStore()!=='owner'?STORE_KEY+':'+scope.getStore():STORE_KEY
 const STORE_KEY = 'totp_config';
 const RECOVERY_CODE_COUNT = 10;
 const RECOVERY_HASH_ROUNDS = 10; // lower than the password: these are high-entropy already
@@ -34,11 +36,11 @@ const defaults = () => ({
 });
 
 function getConfig() {
-  return { ...defaults(), ...(dbGet(STORE_KEY) || {}) };
+  return { ...defaults(), ...(dbGet(store()) || {}) };
 }
 
 function saveConfig(config) {
-  dbSet(STORE_KEY, config);
+  dbSet(store(), config);
 }
 
 /** Safe to expose to the browser: no secret, no hashes. */
@@ -162,7 +164,7 @@ function regenerateRecoveryCodes() {
 }
 
 module.exports = {
-  STORE_KEY,
+  STORE_KEY, forUser:(id,fn)=>scope.run(id,fn),
   RECOVERY_CODE_COUNT,
   getConfig,
   getStatus,

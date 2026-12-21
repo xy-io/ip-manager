@@ -6,6 +6,16 @@ The current version's release notes are always shown in [README.md](./README.md)
 
 ---
 
+## v2.26.0
+
+- Add named administrators, editors and read-only users. Existing credentials and two-factor settings stay with the original administrator.
+- Register passkeys over HTTPS, review active sessions and sign out other devices. Use the password fallback when needed.
+- Search the Notification Centre, acknowledge events, snooze reminders and choose personal quiet hours. Shared monitoring and ntfy rules stay unchanged.
+- API 1.5 adds the capabilities `namedAccounts`, `passkeys` and `notificationCentre`. Browser sessions can use `/api/account`, `/api/users` and `/api/inbox` subject to role permissions. API keys can have owners, areas and expiry dates. The browser key list now omits bearer values. Existing client keys and inventory revision checks continue to work.
+- [Account guide](https://github.com/xy-io/ip-manager/wiki/Accounts) · [Upgrade instructions](https://github.com/xy-io/ip-manager/wiki/Updating)
+
+---
+
 ## v2.25.0
 
 - Set an alert delay per destination, skip it for critical monitors, group repeated outages and preview messages. ntfy titles identify the service. Recovery messages include elapsed time and follow accepted deliveries, with a separate recovery-only route.

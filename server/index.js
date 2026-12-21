@@ -87,6 +87,11 @@ function requireNotDefault(req, res, next) {
   next();
 }
 
+const accounts = require('./lib/accounts');
+const accountRoutes = require('./routes/accounts');
+app.use('/api', accounts.attach);
+app.use('/api/auth/totp', (req,res,next)=>twoFactor.forUser(req.user?.id,next));
+accountRoutes.publicEndpoints(app);
 // ── Auth routes (unprotected) ─────────────────────────────────────────────────
 
 app.post('/api/auth/login', (req, res) => {
@@ -101,18 +106,18 @@ app.post('/api/auth/login', (req, res) => {
 
   // Reload credentials on each login attempt so changes to credentials.env
   // take effect without restarting the server
-  const credentials = reloadCredentials();
+  reloadCredentials();
   const { username, password } = req.body || {};
-  // Username comparison is case-insensitive; password remains case-sensitive.
-  const passwordMatch = credentials.password.startsWith('$2')
-    ? bcrypt.compareSync(password, credentials.password)
-    : password === credentials.password; // fallback for admin/admin pre-migration path
-  if ((username || '').toLowerCase() === credentials.username.toLowerCase() && passwordMatch) {
+  if(typeof username!=='string'||typeof password!=='string')return res.status(400).json({error:'Enter your username and password.'});
+  const credentials = accounts.lookup(username);
+  const matched = accounts.password(credentials || getCredentials(), password);
+  if (credentials && !credentials.disabled && matched) {
+    req.user = credentials;
     // ── Second factor, when the user has switched it on ──────────────────────
     // The password is re-sent with the code rather than the server holding a
     // half-authenticated state, so there is no partial session to leak or
     // expire. No session cookie is issued until both factors have passed.
-    if (twoFactor.isEnabled()) {
+    if (twoFactor.forUser(credentials.id, twoFactor.isEnabled)) {
       const { totpCode } = req.body || {};
       if (!totpCode) {
         // Not a failure: the client now knows to ask for a code. Deliberately
@@ -120,7 +125,7 @@ app.post('/api/auth/login', (req, res) => {
         return res.json({ ok: false, totpRequired: true });
       }
 
-      const check = twoFactor.verifySecondFactor(totpCode);
+      const check = twoFactor.forUser(credentials.id,()=>twoFactor.verifySecondFactor(totpCode));
       if (!check.ok) {
         // A wrong code counts towards the throttle: six digits is only a
         // million possibilities, which is brute-forceable without one.
@@ -147,8 +152,8 @@ app.post('/api/auth/login', (req, res) => {
         });
       }
 
-      const token = createSession();
-      res.cookie(SESSION_COOKIE, token, { httpOnly: true, sameSite: 'strict' });
+      accountRoutes.signIn(req,res,credentials);
+
       clearLoginFailures(req);
       recordEvent({ type: 'auth.login.success', message: `Signed in as ${credentials.username} (two-factor)`, req });
       return res.json({
@@ -159,9 +164,9 @@ app.post('/api/auth/login', (req, res) => {
       });
     }
 
-    const token = createSession();
+    accountRoutes.signIn(req,res,credentials);
     // httpOnly prevents JS access; sameSite=strict prevents CSRF
-    res.cookie(SESSION_COOKIE, token, { httpOnly: true, sameSite: 'strict' });
+
     clearLoginFailures(req);
     recordEvent({ type: 'auth.login.success', message: `Signed in as ${credentials.username}`, req });
     return res.json({ ok: true, mustChangePassword: isDefaultCreds() });
@@ -186,7 +191,7 @@ app.post('/api/auth/logout', (req, res) => {
 app.get('/api/auth/status', (req, res) => {
   const authenticated = isValidSession(req.cookies[SESSION_COOKIE]);
   res.setHeader('X-IP-Manager-Version', APP_VERSION);
-  res.json({ authenticated, mustChangePassword: authenticated && isDefaultCreds() });
+  res.json({ authenticated, ...(authenticated ? {user:accounts.view(req.user)} : {}), mustChangePassword: authenticated && isDefaultCreds() });
 });
 
 // Change credentials — requires a valid session AND the current password
@@ -199,12 +204,25 @@ app.post('/api/auth/change-password', (req, res) => {
     return res.status(400).json({ error: 'currentPassword, newUsername and newPassword are required' });
   }
   // Reload to pick up any manual edits to credentials.env
-  const credentials = reloadCredentials();
+  const credentials = req.user.id==='owner'?reloadCredentials():req.user;
+  if(typeof currentPassword!=='string')return res.status(400).json({error:'Invalid password'});
   const currentMatch = credentials.password.startsWith('$2')
     ? bcrypt.compareSync(currentPassword, credentials.password)
     : currentPassword === credentials.password; // fallback for admin/admin pre-migration path
   if (!currentMatch) {
     return res.status(401).json({ error: 'Current password is incorrect' });
+  }
+  if (typeof newUsername!=='string'||newUsername!==newUsername.trim() || !newUsername.trim() || /[\r\n=]/.test(newUsername) || typeof newPassword!=='string' || !newPassword.trim() || Buffer.byteLength(newPassword)>72)
+    return res.status(400).json({error:'Enter a valid username and password (up to 72 bytes).'});
+  if (accounts.users().some(x=>x.id!==req.user.id&&x.username.toLowerCase()===newUsername.trim().toLowerCase()))
+    return res.status(409).json({error:'Username in use'});
+  if (req.user.id!=='owner'){
+    if(!accounts.validPassword(newPassword)||!accounts.validName(newUsername))return res.status(400).json({error:'Choose a valid username and at least 12 password characters.'});
+    dbSet('named_accounts',dbGet('named_accounts').map(u=>u.id===req.user.id?{...u,username:newUsername,password:bcrypt.hashSync(newPassword,BCRYPT_ROUNDS)}:u));
+    accounts.revoke(req.user.id);
+    recordEvent({type:'auth.password_changed',message:'Password changed',req});
+    res.clearCookie(SESSION_COOKIE);
+    return res.json({ok:true});
   }
   // Hash the new password before writing — disk never stores plaintext from v2.0.0 onwards
   const hashedNew = bcrypt.hashSync(newPassword, BCRYPT_ROUNDS);
@@ -214,8 +232,8 @@ app.post('/api/auth/change-password', (req, res) => {
     fs.writeFileSync(envFile, content, 'utf8');
     setCredentials({ username: newUsername, password: hashedNew });
     recordEvent({ type: 'auth.password_changed', message: `Credentials changed (username: ${newUsername})`, req });
-    // Invalidate all existing sessions so everyone must re-login
-    clearAllSessions();
+    // End sessions for this account only
+    accounts.revoke(req.user.id);
     res.clearCookie(SESSION_COOKIE);
     res.json({ ok: true });
   } catch (err) {
@@ -240,7 +258,7 @@ app.post('/api/auth/totp/setup', requireAuth, (req, res) => {
     return apiError(res, 409, 'Already enabled',
       'Two-factor authentication is already on. Turn it off first if you want to enrol a different authenticator.');
   }
-  const { secret, uri } = twoFactor.beginSetup(getCredentials().username);
+  const { secret, uri } = twoFactor.beginSetup(req.user.username);
   recordEvent({ type: 'auth.totp.setup_started', message: 'Two-factor setup started', req });
   res.json({ secret, uri });
 });
@@ -265,7 +283,7 @@ app.post('/api/auth/totp/cancel', requireAuth, (req, res) => {
 // POST /api/auth/totp/disable — requires the account password, not just a session
 app.post('/api/auth/totp/disable', requireAuth, (req, res) => {
   const { password } = req.body || {};
-  const credentials = reloadCredentials();
+  const credentials = req.user.id==='owner'?reloadCredentials():req.user;
   const matches = credentials.password.startsWith('$2')
     ? bcrypt.compareSync(String(password || ''), credentials.password)
     : password === credentials.password;
@@ -281,7 +299,7 @@ app.post('/api/auth/totp/disable', requireAuth, (req, res) => {
 // POST /api/auth/totp/recovery-codes — issue a fresh set, invalidating the old
 app.post('/api/auth/totp/recovery-codes', requireAuth, (req, res) => {
   const { password } = req.body || {};
-  const credentials = reloadCredentials();
+  const credentials = req.user.id==='owner'?reloadCredentials():req.user;
   const matches = credentials.password.startsWith('$2')
     ? bcrypt.compareSync(String(password || ''), credentials.password)
     : password === credentials.password;
@@ -530,21 +548,19 @@ monitoring.publicEndpoints(app);
 // Lockout: block all non-/auth/ routes when default credentials are in use.
 // /auth/ routes are registered above this point and are unaffected.
 app.use('/api', (req, res, next) => {
-  if (req.path.startsWith('/auth/')) return next();
-  if (req.path.startsWith('/ha/')) return next(); // HA API uses its own key auth
+  if (['/ha/summary','/ha/devices','/ha/domains'].includes(req.path.toLowerCase().replace(/\/$/,''))) return next(); // HA API uses its own key auth
   return requireNotDefault(req, res, next);
 });
 app.use('/api', (req, res, next) => {
-  if (req.path.startsWith('/auth/')) return next();
-  if (req.path.startsWith('/ha/')) return next(); // HA API uses its own key auth
+  if (['/ha/summary','/ha/devices','/ha/domains'].includes(req.path.toLowerCase().replace(/\/$/,''))) return next(); // HA API uses its own key auth
 
   // A browser session always takes precedence.
-  if (isValidSession(req.cookies[SESSION_COOKIE])) return next();
+  if (isValidSession(req.cookies[SESSION_COOKIE])) return accounts.authorize(req,res,next);
 
   // Account and maintenance routes are deliberately session-only: an API key
   // must never be able to mint another key, change the password, trigger an
   // update, or download a support bundle.
-  const sessionOnly = API_KEY_SESSION_ONLY.some((p) => req.path.startsWith(p));
+  const sessionOnly = API_KEY_SESSION_ONLY.some((p) => req.path.toLowerCase().startsWith(p));
   const outcome = checkApiKey(req);
 
   if (outcome && sessionOnly) {
@@ -555,13 +571,14 @@ app.use('/api', (req, res, next) => {
     if (!outcome.ok) return apiError(res, outcome.status, outcome.error, outcome.message);
     req.apiKey = outcome.key;
     touchApiKey(outcome.key.id);
-    return next();
+    return accounts.authorize(req,res,next);
   }
 
   return apiError(res, 401, 'Unauthorised',
     'Sign in, or supply a valid API key in the X-API-Key header.');
 });
 
+accountRoutes.mount(app);
 monitoring.mount(app);
 const discoveryReview = require('./lib/discovery');
 setInterval(() => {
@@ -584,10 +601,13 @@ app.get('/api/capabilities', (req, res) => {
     // existing changed shape, so this stays a minor bump — but a client that
     // pinned "1.0" had no way to tell a v2.3.0 server from a v2.15.1 one.
     // `capabilities` remains the reliable feature test.
-    apiVersion: '1.4',
+    apiVersion: '1.5',
     serverVersion: APP_VERSION,
     capabilities: {
       monitoring:        true,
+      namedAccounts: true,
+      passkeys: true,
+      notificationCentre: true,
       discoveryReview:   true,
       incidents:         true,
       inventory:         true,
@@ -2672,6 +2692,7 @@ function requireHaKey(req, res, next) {
   if (!outcome.ok) return apiError(res, outcome.status, outcome.error, outcome.message);
 
   req.apiKey = outcome.key;
+  if (!accounts.allowed({...req,method:req.method,path:req.path.slice(4)}, accounts.find(req.apiKey.owner||'owner'),req.apiKey)) return res.status(403).json({error:'Key access denied'});
   touchApiKey(outcome.key.id);
   next();
 }
@@ -2680,7 +2701,7 @@ function requireHaKey(req, res, next) {
 
 // GET /api/keys — list all keys
 app.get('/api/keys', requireAuth, (req, res) => {
-  res.json({ keys: getApiKeys() });
+  res.json({ keys: getApiKeys().map(({key,...item})=>item) });
 });
 
 // POST /api/keys — create a named key. Body: { label, scope }
@@ -2691,8 +2712,12 @@ app.post('/api/keys', requireAuth, (req, res) => {
   if (scope !== 'read' && scope !== 'write') {
     return res.status(400).json({ error: "scope must be 'read' or 'write'" });
   }
+  const {owner=req.user.id,area='All',days=0}=req.body;
+  const principal=accounts.find(owner);
+  if(!principal||principal.disabled||!['All',...Object.keys(accounts.areas)].includes(area)||![0,30,90,365].includes(days)||(scope==='write'&&principal.role==='Read-only'))return res.status(400).json({error:'Invalid account, permission or expiry'});
   const keys = getApiKeys();
   const entry = {
+    owner,area,expiresAt:days?new Date(Date.now()+days*86400000).toISOString():null,
     id: crypto.randomUUID(),
     label: cleanLabel,
     key: generateApiKey(),
@@ -2734,7 +2759,8 @@ app.patch('/api/keys/:id', requireAuth, (req, res) => {
     message: regenerate ? `API key "${entry.label}" regenerated` : `API key "${entry.label}" updated`,
     meta: { id: entry.id, scope: entry.scope }, req,
   });
-  res.json(entry);
+  const {key,...details}=entry;
+  res.json(regenerate?entry:details);
 });
 
 // DELETE /api/keys/:id — revoke a key immediately
@@ -2844,7 +2870,7 @@ app.delete('/api/audit-log', requireAuth, (req, res) => {
 
 function findHaKeyEntry() {
   const keys = getApiKeys();
-  return keys.find((k) => k.label === 'Home Assistant') || keys.find((k) => k.scope === 'read') || null;
+  return keys.find((k) => k.label === 'Home Assistant' && k.scope==='read') || keys.find((k) => !k.owner && k.scope === 'read') || null;
 }
 
 app.get('/api/ha/key', requireAuth, (req, res) => {
