@@ -1,6 +1,6 @@
 # IP Address Manager roadmap
 
-**Current release [v2.26.0](https://github.com/xy-io/ip-manager/releases/tag/v2.26.0)** · Updated 21 December 2026
+**Current release [v2.26.1](https://github.com/xy-io/ip-manager/releases/tag/v2.26.1)** · Updated 24 December 2026
 
 [Manage accounts](https://github.com/xy-io/ip-manager/wiki/Accounts), register a passkey or review events in the [Notification Centre](https://github.com/xy-io/ip-manager/wiki/Notifications). Existing credentials, IP cards and shared alert settings stay in place.
 
@@ -8,7 +8,7 @@ See the [upgrade and recovery instructions](https://github.com/xy-io/ip-manager/
 
 ## Proposed releases
 
-- **v2.27.0** · Add an optional, read-only Model Context Protocol (MCP) server. Authorised assistants can check inventory, monitor status, incidents, domain renewals, notification delivery and scan results. Keep MCP off by default. Give each connection separate permissions, an activity log and a way to revoke access. Keep credentials private.
+- **v2.27.0** · Improve the inventory table with compact rows and optional columns while keeping IP cards unchanged. Add an optional, read-only Model Context Protocol (MCP) server. Authorised assistants can check inventory, monitor status, incidents, domain renewals, notification delivery and scan results. Keep MCP off by default. Give each connection separate permissions, an activity log and a way to revoke access. Keep credentials private.
 - **v2.28.0** · Let administrators enable specific MCP actions, such as reserving an IP address, adding a monitor, scheduling maintenance or acknowledging an incident. Check the user’s permissions, require confirmation for sensitive changes and record each action and its outcome.
 - **Later** · Review additional monitor import formats, multiple registrar accounts, long-term storage and external probes. Measure server load before adding integrations.
 
@@ -41,6 +41,7 @@ See the [changelog](./CHANGELOG.md) for full release notes.
 
 | Version | Feature |
 |---------|---------|
+| v2.26.1 | Show the full notification window when opening Daily summary from the dashboard bell. |
 | v2.26.0 | Named accounts, roles, passkeys, session management, scoped keys and personal Notification Centre |
 | v2.25.0 | Alert delays, daily summaries, response warnings, maintenance windows, discovery guidance and registrar navigation |
 | v2.24.0 | Device review, guest expiry, discovery alerts, delivery history, dependency previews and browser navigation |

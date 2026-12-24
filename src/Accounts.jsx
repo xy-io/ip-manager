@@ -233,6 +233,30 @@ function EventRow({ x, open, mini }) {
     </button>
   );
 }
+// The blurred dashboard header confines fixed descendants. A modal dialog
+// uses the browser's top layer and returns focus to the triggering row.
+function NotificationDetails({ children, close }) {
+  const ref = React.useRef(null);
+  React.useLayoutEffect(() => {
+    const dialog = ref.current;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      aria-label="Notification details"
+      className="veil26"
+      onCancel={close}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) close();
+      }}
+    >
+      <section className="box26 stack26">{children}</section>
+    </dialog>
+  );
+}
+
 export function Inbox({ mini = false, navigate }) {
   const { data, error, load } = useInbox(),
     [show, Q] = S(false),
@@ -248,8 +272,8 @@ export function Inbox({ mini = false, navigate }) {
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopImmediatePropagation();
-        J(null);
-        Q(false);
+        if (selected) J(null);
+        else Q(false);
       }
     };
     window.addEventListener('keydown', close, true);
@@ -367,41 +391,34 @@ export function Inbox({ mini = false, navigate }) {
         panel
       )}
       {x && (
-        <div className="veil26" onClick={() => J(null)}>
-          <section
-            role="dialog"
-            aria-label="Notification details"
-            className="box26 stack26"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="spread26">
-              <h2>{x.category}</h2>
-              <B icon={X} aria-label="Close details" onClick={() => J(null)} />
-            </div>
-            <strong>{x.title}</strong>
-            <p>{x.message}</p>
-            <small>{new Date(x.at).toLocaleString()}</small>
-            <div className="rowx wrap26">
-              <B kind="primary26" icon={Check} onClick={() => act('ack')}>
-                {x.ack ? 'Undo acknowledgement' : 'Acknowledge'}
-              </B>
-              <B onClick={() => act('unread')}>Mark unread</B>
-            </div>
-            <div className="rowx wrap26">
-              <Clock size={15} /> Snooze{' '}
-              {x.snoozed ? (
-                <B onClick={() => act('snooze', 0)}>Cancel snooze</B>
-              ) : (
-                [15, 60, 1440].map((m, i) => (
-                  <B key={m} onClick={() => act('snooze', m)}>
-                    {['15 min', '1 hour', '1 day'][i]}
-                  </B>
-                ))
-              )}
-            </div>
-            <p>These actions only affect your inbox. Shared alerts and incidents stay unchanged.</p>
-          </section>
-        </div>
+        <NotificationDetails close={() => J(null)}>
+          <div className="spread26">
+            <h2>{x.category}</h2>
+            <B icon={X} aria-label="Close details" onClick={() => J(null)} />
+          </div>
+          <strong>{x.title}</strong>
+          <p>{x.message}</p>
+          <small>{new Date(x.at).toLocaleString()}</small>
+          <div className="rowx wrap26">
+            <B kind="primary26" icon={Check} onClick={() => act('ack')}>
+              {x.ack ? 'Undo acknowledgement' : 'Acknowledge'}
+            </B>
+            <B onClick={() => act('unread')}>Mark unread</B>
+          </div>
+          <div className="rowx wrap26">
+            <Clock size={15} /> Snooze{' '}
+            {x.snoozed ? (
+              <B onClick={() => act('snooze', 0)}>Cancel snooze</B>
+            ) : (
+              [15, 60, 1440].map((m, i) => (
+                <B key={m} onClick={() => act('snooze', m)}>
+                  {['15 min', '1 hour', '1 day'][i]}
+                </B>
+              ))
+            )}
+          </div>
+          <p>These actions only affect your inbox. Shared alerts and incidents stay unchanged.</p>
+        </NotificationDetails>
       )}
     </div>
   );

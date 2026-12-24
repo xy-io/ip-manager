@@ -1,3 +1,9 @@
+## v2.26.1 — Notification details
+
+Open **Daily summary** or any other notification from the dashboard bell to see the full message and actions. The window now opens in the centre of the screen. Press Escape to return to the notification list.
+
+---
+
 ## v2.26.0 — Accounts and Notification Centre
 
 Your existing login remains the administrator. Use **Settings → Users** to add an editor or give someone read-only access. Open **Security** to register a passkey over HTTPS or sign out another browser.

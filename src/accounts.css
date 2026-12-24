@@ -411,12 +411,22 @@
 .login26 .brand26 {
   margin-bottom: 12px;
 }
-.veil26 {
+dialog.veil26::backdrop {
+  background: #05122575;
+  backdrop-filter: blur(4px);
+}
+dialog.veil26 {
   position: fixed;
   inset: 0;
-  background: #05122575;
-  z-index: 500;
-  backdrop-filter: blur(4px);
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  white-space: normal;
   padding: 15px;
 }
 .veil26 section {
@@ -646,9 +656,6 @@
 }
 .app26 .ev26 small {
   max-width: 86px;
-}
-.app26 .veil26 {
-  z-index: 600;
 }
 .app26 .veil26 section {
   max-height: 85dvh;

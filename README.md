@@ -48,6 +48,12 @@ You can paste your full network address (e.g. `192.168.0.0` or `172.16.0.0`) and
 
 ## Latest releases
 
+### v2.26.1 — Notification details
+
+Open **Daily summary** or any other notification from the dashboard bell to see the full message and actions. The window now opens in the centre of the screen. Press Escape to return to the notification list.
+
+---
+
 ### v2.26.0 — Accounts and Notification Centre
 
 Your existing login remains the administrator. Use **Settings → Users** to add an editor or give someone read-only access. Open **Security** to register a passkey over HTTPS or sign out another browser.
@@ -69,18 +75,6 @@ Choose **Edit monitor** to set a response time limit or schedule maintenance. Ch
 **Discovery** now helps you set up the first scan and review matching or stale records. Open **Domain Registrars** from Settings to keep the Settings sidebar.
 
 [Notification settings](https://github.com/xy-io/ip-manager/wiki/Notifications)
-
----
-
-### v2.24.0 — Discovery, device trust and navigation
-
-Open **Tools → Discovery & device trust** to review managed devices, new identities and MAC changes. Approve known devices in batches, ignore a device or set a temporary guest period. Decisions only affect review status. IP cards and availability profiles keep their existing settings.
-
-Use **Settings → Discovery & Presence** to schedule discovery. **Notifications → Discovery & delivery** shows provider attempts and optional ntfy alerts. Start quietly with a baseline. **Monitoring → Dependencies** lets you preview an outage without sending alerts.
-
-Open **Domain Registrars** in Settings or manage accounts from Domain Tracker.
-
-[Discovery guide](https://github.com/xy-io/ip-manager/wiki/Discovery)
 
 ---
 

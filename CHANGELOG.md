@@ -6,6 +6,13 @@ The current version's release notes are always shown in [README.md](./README.md)
 
 ---
 
+## v2.26.1
+
+- Fixed notification details getting clipped by the dashboard header. Daily summary and other messages now open in a centred, scrollable window. Escape returns to the list.
+- No API change. Existing accounts, alert rules and iOS integrations keep their settings.
+
+---
+
 ## v2.26.0
 
 - Add named administrators, editors and read-only users. Existing credentials and two-factor settings stay with the original administrator.
